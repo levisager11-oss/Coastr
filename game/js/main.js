@@ -619,8 +619,10 @@ const hooks = {
 
 // ---------- loop ----------
 let last = performance.now(), uiAcc = 0, saveAcc = 0, driftT = 0;
+let recFrame = null; // set by the recording mode (record.js), which then draws every frame itself
 function frame(now) {
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
+  if (recFrame) { recFrame(now); requestAnimationFrame(frame); return; }
   tuneQuality((now - last) / 1000);
   last = now;
   if (playing) {
@@ -693,3 +695,7 @@ function hookToki() {
 hookToki();
 window.addEventListener('load', hookToki);
 window.__coastr = { S, ui, cam, look, startGame, hooks, net, room, at: (x, y) => toScreen(isoX(x + 0.5, y + 0.5), isoY(x + 0.5, y + 0.5, S.h[idx(x, y)])) }; // handy for testing in the browser console
+// Recording mode for promo videos (?record=1&scene=N&seed=N): its own file, loaded only then.
+if (new URLSearchParams(location.search).get('record') === '1') {
+  import('./record.js').then((m) => m.startRecording((f) => { recFrame = f; }, canvas)).catch((e) => console.error('recording mode', e));
+}
