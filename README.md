@@ -33,6 +33,8 @@ Play it on Toki: https://playtoki.app/game/coastr
 - A 60 by 60 tile park with land shaping and water, 30 kinds of scenery, 20 flat rides and 11 stalls.
 - **A living park**: day and night with lights, rain and snow, an evening firework show, guests who
   show what they think, queues you can see.
+- **Music and sound**: a fairground waltz by day and a calm one at night, a crowd that grows with the
+  park, crickets, rain, clattering lift hills, screaming riders, splashes and fireworks.
 - Lines of path and whole areas of land are built with one drag, and the last step can be undone.
 - **Play together**: open your park to up to three friends with a four-letter room code (or Toki's
   "Invite friends"). Everyone builds in the same park at once and sees where the others are
@@ -88,7 +90,7 @@ shows the game. There is no build step and no test suite; run the game to check 
 | `game/js/fx.js` | Particles, floating numbers, confetti, fireworks, rain and snow |
 | `game/js/ui.js` | Toolbar, panels, coaster builder, mouse and touch input |
 | `game/js/i18n.js` | All text, English and German |
-| `game/js/audio.js` | Sound effects and music |
+| `game/js/audio.js` | Music, background sounds and effects: plays the recordings in `game/audio`, with Web Audio tones as a stand-in |
 | `game/js/sync.js` | Playing together: what changed in the park, taking in other players' changes |
 | `game/js/net.js` | Playing together: rooms, the connection to the relay, what is sent when |
 | `server/rooms.js` | The room relay (a Cloudflare Worker); `server/README.md` says how to deploy it |
