@@ -21,7 +21,7 @@ import { syncCrew, wages, repairCost, repairNow } from './staff.js';
 import { cam, view, look, pickTile, pickThing, toWorld, isoX, isoY, coasterThumb, objCenter, miniMap, miniMapTile } from './render.js';
 import { drawRide, drawStall, thumbRide, thumbStall, thumbScenery, drawScenery } from './sprites.js';
 import { t, money, num, lang } from './i18n.js';
-import { sfx, unlock, audio } from './audio.js';
+import { sfx, unlock, audio, setScene, hasSample } from './audio.js';
 import { icon } from './icons.js';
 import { burst, floatText, confetti, fxHooks } from './fx.js';
 import { room, COLORS, MAX_PLAYERS, setCursor } from './net.js';
@@ -1449,11 +1449,19 @@ export function updateTestHud() {
 
 // ---------- coaster sounds ----------
 // Trains you can see make noise: the lift clatters, riders scream on a big drop, a fast train rushes by.
-const sp = {};
+// Under it all the park hums along: a crowd as busy as the park, crickets at night, rain when it rains.
+const sp = {}, scene = { crowd: 0, night: 0, rain: 0, lift: 0, dark: 0 };
 let clackT = 0, screamT = 0;
 export function updateSounds(dt) {
   clackT -= dt; screamT -= dt;
-  if (!audio.sfx || !S.speed && !ui.follow) return;
+  const dark = look.dark !== null && look.dark !== undefined ? look.dark : look.night ? darkness() : 0;
+  const rain = S.wx && S.wx.kind === 'rain', n = S.guests.length;
+  scene.crowd = n ? Math.min(1, Math.sqrt(n / 150)) * Math.max(0.35, Math.min(1, cam.zoom * 0.8)) * (1 - 0.6 * dark) * (rain ? 0.6 : 1) : 0;
+  scene.night = S.theme === 'snow' ? 0 : dark;
+  scene.rain = rain ? 1 : 0;
+  scene.dark = dark;
+  scene.lift = 0;
+  if (!audio.sfx || !S.speed && !ui.follow) { setScene(scene); return; }
   let lift = 0;
   for (const id in S.objs) {
     const c = S.objs[id];
@@ -1476,7 +1484,9 @@ export function updateSounds(dt) {
       if (kindOf(c) === 'flume') { const wet = v > 6.5 && p.h0 === p.h1 && !p.chain; if (wet && !r.spl) sfx('splash', vol); r.spl = wet || (r.spl && v > 4.5); }
     }
   }
-  if (lift && clackT <= 0) { sfx('clack', lift); clackT = 0.15; }
+  scene.lift = lift;
+  setScene(scene);
+  if (lift && clackT <= 0 && !hasSample('lift')) { sfx('clack', lift); clackT = 0.15; } // tones until the recording is in
 }
 const testOne = [{ t: 0, riders: null }];
 function testRun(c) { testOne[0].t = c.runT; return testOne; }

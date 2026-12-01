@@ -269,7 +269,20 @@ Durable Object per room, at `wss://coastr-rooms.levisager.workers.dev` (`RELAY` 
 
 **Art and sound**
 - Everything is drawn in code (`sprites.js`, `render.js`); there are no image assets except the
-  cover and screenshots. Sound and music are generated with Web Audio in `audio.js`.
+  cover and screenshots.
+- Music, background sounds and most effects are recordings in `game/audio` (made with ElevenLabs'
+  music and sound-effect models, then cut and levelled with ffmpeg). `audio.js` loads them after the
+  first tap; until one is in, or if loading fails, its old Web Audio tones stand in for it (the click,
+  path and error sounds are always tones). `SAMPLES` maps an effect name to its files and loudness, `AMB`
+  holds the background loops (crowd, crickets at night, rain, chain lift) that `updateSounds` in
+  `ui.js` drives through `setScene`.
+- `FILES` in `audio.js` holds the true length of every file in samples at 44.1 kHz. Browsers that keep
+  the MP3 encoder's padding would otherwise loop with a gap, so after replacing or re-encoding a file,
+  write its new length there (`ffmpeg -i x.mp3 -f f32le -ac 1 -ar 44100 - | wc -c`, divided by 4).
+- The two music tracks (`m_day`, `m_night`) are cut to whole bars (64 bars at 140 bpm, 48 s at 60 bpm)
+  with the music after the cut crossfaded into the start, so they loop without a seam. Only the track
+  that plays is unpacked; the change at dusk and dawn waits at least `MUSIC_HOLD` seconds. Ambience loops
+  are crossfaded the same way. Keep audio files small (mono 64 kbit/s for effects, 96 kbit/s music).
 - Light comes from the upper left: tops lightest, left faces mid, right faces darkest. Night is one
   dark multiply layer over the finished picture with glow sprites added on top; sprites only make
   their bulbs and windows brighter (`setNight`). Things that must stay readable at night (build

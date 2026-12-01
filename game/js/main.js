@@ -10,7 +10,7 @@ import { room, hostRoom, joinRoom, leaveRoom, netTick, shareEvents, setNetHooks,
 import { SCENARIOS, SCENARIO_ORDER, DAY_LEN, MONTH_DAYS } from './data.js';
 import { updateFx, clearFx } from './fx.js';
 import { t, setLang, detectLang, lang, money, num } from './i18n.js';
-import { audio, setMusic, setSfx, sfx, suspend, unlock } from './audio.js';
+import { audio, setMusic, setSfx, sfx, suspend, unlock, setScene } from './audio.js';
 import { icon } from './icons.js';
 import { buildDemo } from './demo.js';
 
@@ -619,6 +619,7 @@ const hooks = {
 
 // ---------- loop ----------
 let last = performance.now(), uiAcc = 0, saveAcc = 0, driftT = 0;
+const menuScene = { crowd: 0.3, dark: 0 }; // the main menu: day music and a quiet crowd from the park behind it
 let recFrame = null; // set by the recording mode (record.js), which then draws every frame itself
 function frame(now) {
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
@@ -649,6 +650,7 @@ function frame(now) {
     driftT += dt;
     cam.x += Math.cos(driftT * 0.08) * dt * 6;
     updateFx(dt, cam.x, cam.y - 60, view.w / cam.zoom);
+    setScene(menuScene);
     render(ctx, now / 1000, demoUi);
   }
   requestAnimationFrame(frame);
