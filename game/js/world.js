@@ -115,6 +115,8 @@ const MAPS = {
     base: (x, y) => { const d = Math.hypot(x - 30, y - 16); return d < 2.4 ? 4 : d < 12 ? Math.round(6.4 * (1 - d / 12) + 0.3) : 0; },
     hills: [[11, 30, 4, 1], [48, 28, 5, 2], [20, 44, 3, 1]],
     water: (x, y) => !isleLand(x, y),
+    // the top of the volcano is bare rock with a few lumps of lava
+    extra: (x, y, r) => (S.h[idx(x, y)] >= 5 ? (r() < 0.2 ? 'lavarock' : 'none') : null),
   },
   rooftops: {
     seed: 4545, trees: 300, mix: [['tank', 0.3], ['planter', 0.55], ['oak', 0.8], ['bush', 1]], open: 0.3,

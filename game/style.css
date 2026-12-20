@@ -311,6 +311,11 @@ table.fin .pos { color: #05805f; }
   .m-scs .m-sc .stars span svg { width: 12px; height: 12px; }
   .cr-grid { grid-template-columns: 1fr 1fr; }
 }
+@media (max-width: 360px) and (min-height: 481px) {
+  .m-scs .m-sc { grid-template-columns: 40px minmax(0, 1fr); gap: 6px; padding: 5px 6px 5px 5px; }
+  .m-scs .m-sc > i { width: 40px; height: 28px; }
+  .m-scs .m-sc b { font-size: 12px; }
+}
 .m-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 .m-top .m-btn { min-width: 0; }
 .m-top .m-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -347,8 +352,8 @@ table.fin .pos { color: #05805f; }
 .row.pname .btn svg { width: 15px; height: 15px; }
 .dialog .name-in { font: inherit; font-size: 16px; font-weight: 700; padding: 10px 12px; border-radius: 10px; border: 2px solid #dfe3ec; background: #f6f7fb; color: var(--ink); width: 100%; outline: none; }
 .dialog .name-in:focus { border-color: var(--purple); background: #fff; }
-.m-row { display: flex; gap: 8px; }
-.m-row .btn { flex: 1; min-height: 44px; }
+.m-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.m-row .btn { flex: 1 1 auto; min-height: 44px; }
 .m-row .btn svg { width: 18px; height: 18px; }
 .m-four { flex-wrap: wrap; }
 .m-four .btn { flex: 1 1 calc(50% - 4px); }
@@ -499,6 +504,7 @@ table.fin .pos { color: #05805f; }
   .m-scs { grid-template-columns: 1fr 1fr; gap: 6px; }
   .m-sc { grid-template-columns: 40px minmax(0, 1fr); padding: 4px 5px 4px 4px; gap: 5px; border-radius: 10px; }
   .m-sc > i { width: 40px; height: 28px; border-radius: 7px; }
+  .m-sc.m-daily { grid-template-columns: 40px minmax(0, 1fr); }
   .m-sc b { font-size: 11.5px; }
   .m-sc div > span { display: none; }
   .m-sc.locked div > span { display: flex; font-size: 10.5px; }
@@ -539,6 +545,7 @@ table.fin .pos { color: #05805f; }
   .m-scs { grid-template-columns: 1fr 1fr; gap: 6px; }
   .m-sc { grid-template-columns: 54px minmax(0, 1fr); padding: 4px 8px 4px 4px; gap: 7px; }
   .m-sc > i { width: 54px; height: 36px; }
+  .m-sc.m-daily { grid-template-columns: 54px minmax(0, 1fr); }
   .m-sc b { font-size: 13.5px; }
   .m-sc div > span { display: none; }
   .m-sc.locked div > span { display: flex; font-size: 11px; }

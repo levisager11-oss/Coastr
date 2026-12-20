@@ -152,7 +152,7 @@ const THEMES = {
   volcano: {
     ground: '#62ad52', hi: '#a5db8b', sideL: '#5a5363', sideR: '#423c4b', lip: '#4e9142', shore: '#5d5866', water: '#2ec4d2', deep: '#1aa2c2',
     foam: 'rgba(255,255,255,0.8)', far: ['#1487bb', '#4fd0e2'], mark: 'rgba(255,255,255,0.45)', sea: true,
-    path: '#e6d8bd', pathEdge: '#b7a37f', tuft: '#3f9338', dots: ['#ff70a6', '#ffd23f', '#ffffff'],
+    path: '#e6d8bd', pathEdge: '#b7a37f', tuft: '#3f9338', dots: ['#ff70a6', '#ffd23f', '#ffffff'], peak: '#6d6577',
   },
   city: {
     ground: '#aeb6c2', hi: '#dde2ea', sideL: '#c98a6c', sideR: '#a1654e', lip: '#959eac', shore: '#a3abb8', water: '#3a8fc8', deep: '#2b76ae',
@@ -164,7 +164,8 @@ for (const k in THEMES) {
   const T = THEMES[k];
   T.pal = [];
   for (let l = 0; l < 7; l++) {
-    const base = mix(T.ground, T.hi, (l / 6) * 0.85);
+    // (peak: high ground turns to that colour instead of getting lighter, like the bare rock of a volcano)
+    const base = T.peak && l >= 3 ? mix(mix(T.ground, T.hi, 0.2), T.peak, Math.min(1, (l - 2) / 3)) : mix(T.ground, T.hi, (l / 6) * 0.85);
     T.pal.push([base, shade(base, -0.035), shade(base, -0.06), shade(base, 0.05)]);
   }
   T.pathB = shade(T.path, -0.04); T.lipR = shade(T.lip, -0.08); T.stairL = shade(T.path, -0.1); T.stairR = shade(T.path, -0.18);

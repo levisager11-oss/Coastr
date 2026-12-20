@@ -171,7 +171,7 @@ const en = {
   tut_2: 'Now choose Rides and put one right next to a path.',
   tut_3: 'Guests get hungry. Build a burger stand next to a path under Stalls.',
   tut_4: 'Time to let people in! Press Open park at the top.',
-  tut_5: 'Now the best part: choose Coasters and place a station next to a path. Then tap the arrows on the map to lay the track back to the station. A lift pulls the train up the first hill.',
+  tut_5: 'Now the best part: choose Coasters and place a station next to a path. Then tap the arrows on the map to lay the track back to the station. A lift pulls the train up the first hill. Or pick a ready-made coaster at the end of the list.',
   tut_6: 'Great! Open the coaster for guests. Check Goals, Research and Money at the top to grow your park. Have fun!',
   tut_skip: 'Skip tips', tut_next: 'Next', tut_touch: 'Tap to lay a piece, then drag from the white dot to draw a long path.',
 
@@ -499,7 +499,7 @@ const de = {
   tut_2: 'Wähl jetzt Attraktionen und stell eine direkt neben einen Weg.',
   tut_3: 'Gäste bekommen Hunger. Bau unter Stände einen Burgerstand neben einen Weg.',
   tut_4: 'Zeit, die Leute reinzulassen! Drück oben auf Park öffnen.',
-  tut_5: 'Jetzt das Beste: Wähl Achterbahnen und stell eine Station neben einen Weg. Tipp dann auf die Pfeile auf der Karte und bau die Strecke zurück zur Station. Ein Lift zieht den Zug den ersten Hügel hoch.',
+  tut_5: 'Jetzt das Beste: Wähl Achterbahnen und stell eine Station neben einen Weg. Tipp dann auf die Pfeile auf der Karte und bau die Strecke zurück zur Station. Ein Lift zieht den Zug den ersten Hügel hoch. Oder nimm eine fertige Bahn am Ende der Liste.',
   tut_6: 'Super! Öffne die Bahn für Gäste. Unter Ziele, Forschung und Geld oben lässt du deinen Park wachsen. Viel Vergnügen!',
   tut_skip: 'Tipps überspringen', tut_next: 'Weiter', tut_touch: 'Tipp, um ein Stück zu legen, und zieh dann vom hellen Punkt aus einen langen Weg.',
 
@@ -581,7 +581,7 @@ const de = {
   r_mouse: 'Wilde Maus', r_spin: 'Drehachterbahn', r_darkride: 'Sternenreise', r_aqua: 'Wasserachterbahn', r_starwheel: 'Sternenrad',
   r_loopring: 'Looping-Ring', r_exotic: 'Felsen, Farne und Leuchtreklamen',
   dz_scurry: 'Schnurrhaar-Sprint', dz_whirl: 'Kreisel', dz_tidal: 'Flutwelle',
-  sc_night: 'Mitternachtsmarkt', sc_canyon: 'Rote Schlucht', sc_volcano: 'Vulkaninsel', sc_rooftops: 'Dächerstadt',
+  sc_night: 'Nachtmarkt', sc_canyon: 'Rote Schlucht', sc_volcano: 'Vulkaninsel', sc_rooftops: 'Dächerstadt',
   scd_night: 'Ein Jahrmarkt, der erst nach Einbruch der Dunkelheit öffnet. Bring ihn zum Leuchten!',
   scd_canyon: 'Ein Flusstal zwischen hohen Felswänden. Wie gemacht für steile Abfahrten.',
   scd_volcano: 'Eine Insel im Meer mit einem Vulkan im Rücken. Mach deine Gäste nass.',

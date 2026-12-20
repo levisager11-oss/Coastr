@@ -934,12 +934,15 @@ function panelHTML() {
     let h = head(t('sc_' + S.sc), hub('goals')) + '<div class="p-body">';
     if (!S.sandbox) h += `<div class="stars big">${starsHTML(S.stars || 0)}</div>`;
     h += `<div class="note" data-show="event" data-k="event"></div>`;
-    h += `<div class="facts">${fact('guests', t('guests'))}${fact('rating', t('rating'))}${fact('peak', t('p_peak'))}${fact('value', t('f_value'))}${fact('awards', t('awards'))}${fact('year', t('year_guests'))}</div>`;
+    const facts = `<div class="facts">${fact('guests', t('guests'))}${fact('rating', t('rating'))}${fact('peak', t('p_peak'))}${fact('value', t('f_value'))}${fact('awards', t('awards'))}${fact('year', t('year_guests'))}</div>`;
+    // (the goal comes first: on a phone the facts would push it out of sight)
+    if (S.sandbox || S.goalsDone) h += facts;
     if (S.sandbox) h += `<div class="note">${esc(t('goals_sandbox'))}</div>`;
     else if (S.goalsDone) h += `<div class="note">${esc(t('goals_all'))}</div>`;
     else {
       h += `<h3>${esc(t('goal_n', S.goal + 1, goals.length))}</h3><div class="row" style="align-items:flex-start"><b style="white-space:normal">${esc(goalText(S.goal))}</b></div><div class="prog goal"><i data-w="goal"></i></div><div class="hint" style="margin-top:0">${esc(goals[S.goal].reward ? t('goal_reward', money(goals[S.goal].reward)) : '')}</div>`;
       h += `<div class="note tip">${esc(t('gh_' + goals[S.goal].k))}</div>`;
+      h += facts;
     }
     h += `<h3>${esc(t('p_thoughts'))}</h3><ul class="list" data-k="thoughts"></ul>`;
     if (!S.sandbox) {
@@ -1412,6 +1415,7 @@ const TUT_STAT = [null, 'tut-path', 'tut-ride', 'tut-food', 'tut-open', 'tut-coa
 function tutorial() {
   if (S.sandbox || S.tut >= 99) { els.tutorial.hidden = true; return; }
   let paths = 0, rides = 0, food = 0, closedCoaster = 0;
+  const was = S.tut;
   if (S.tut === 1) { for (let i = 0; i < N * N; i++) if (S.path[i]) paths++; if (paths >= 9) S.tut = 2; }
   for (const id in S.objs) {
     const o = S.objs[id];
@@ -1419,13 +1423,12 @@ function tutorial() {
     else if (o.kind === 'stall' && (STALLS[o.type].need === 'hunger' || STALLS[o.type].need === 'treat')) food++;
     else if (o.kind === 'coaster' && o.closed) closedCoaster++;
   }
-  const was = S.tut;
   if (S.tut === 2 && rides) S.tut = 3;
   if (S.tut === 3 && food) S.tut = 4;
   if (S.tut === 4 && S.open) S.tut = 5;
   if (S.tut === 5 && closedCoaster && !ui.editing) S.tut = 6;
   // (each step done is a moment for the game's stats on Toki)
-  if (S.tut !== was || (was === 2 && lastTut === 1)) ui.hooks.stat(TUT_STAT[S.tut - 1]);
+  if (S.tut !== was) for (let k = was; k < S.tut; k++) ui.hooks.stat(TUT_STAT[k]);
   els.tutorial.hidden = !!ui.editing;
   if (lastTut === S.tut) return;
   lastTut = S.tut;

@@ -260,6 +260,7 @@ function buildMenu() {
   }
   const hasSandbox = parksOf('sandbox').length > 0;
   const plan = dailyPlan(dayNumber()), best = dailyBest();
+  // (a new player sees the scenarios first: Green Meadows has the guided start)
   const daily = `<button class="m-sc m-daily" data-m="daily"><i>${icon('calendar')}</i><div><b>${t('m_daily')}</b>
     <span>${esc(t('sc_' + plan.sc))} · ${esc(best ? t('m_daily_best', money(best)) : t('m_daily_desc'))}</span></div></button>`;
   cards += `<button class="m-sc sand" data-m="sandbox"><i>${icon('wand')}</i><div><b>${t('m_sandbox')}</b><span>${t(hasSandbox ? 'sc_saved' : 'm_sandbox_desc')}</span></div></button>`;
@@ -270,8 +271,9 @@ function buildMenu() {
   </div><div class="m-list">
     ${lp ? `<div class="m-top"><button class="m-btn main" data-m="continue"><b>${t('m_continue')}</b><span>${esc(nameOf(lp.d))}${lp.d.mode === 'sandbox' ? ' · ' + t('m_sandbox') : ''}</span></button>
       <button class="m-btn parks" data-m="parks"><b>${icon('folder')}${t('m_parks')}</b><span>${t('m_parks_n', all.length, MAX_PARKS)}</span></button></div>` : ''}
-    ${daily}
+    ${all.length ? daily : ''}
     <div class="m-scs">${cards}</div>
+    ${all.length ? '' : daily}
     <div class="m-row"><button class="btn blue" data-m="join">${icon('people')}${t('mp_join')}</button>${canBrowse() ? `<button class="btn green" data-m="shared">${icon('world')}${t('m_shared')}</button>` : ''}</div>
     <div class="m-row m-four">
       <button class="btn" data-m="help">${icon('help')}${t('m_help')}</button>
