@@ -1,5 +1,5 @@
 // Coaster tracks: pieces, geometry, physics and ratings.
-import { N, DX, DY, COASTERS, SCENERY, isPlat } from './data.js';
+import { N, DX, DY, COASTERS, SCENERY, isPlat, wetRide } from './data.js';
 import {
   S, idx, inB, canAfford, spend, earn, registerPiece, unregisterPiece, nameFor, emit, pieceCells, pieceTiles, walkH, removeObj, newId,
 } from './world.js';
@@ -678,6 +678,12 @@ function rate(c, sim) {
   let Q = 0.2 + sim.maxGl * 1.2 + inv * 0.8 + turns * 0.04 + sim.T / 200 + Math.max(0, sim.maxGv - 3) * 0.6;
   // a log flume is all about the splash at the bottom of its drops; a railway about the view and where it takes you
   if (kind === 'flume') E += Math.min(1, sim.bigDrop / 10) + Math.min(0.4, sim.nDrops * 0.2);
+  // a water coaster splashes too, a little less as its drops are bigger anyway; a spinning car adds fun and a queasy stomach;
+  // a wild mouse is all about its hairpin turns high up
+  const T = COASTERS[c.ctype];
+  if (!kind && wetRide(c.ctype)) E += Math.min(0.8, sim.nDrops * 0.2) + 0.3;
+  if (T.spin) { E += 0.7; Q += 1.6; }
+  if (c.ctype === 'mouse') E += Math.min(0.9, turns * 0.06);
   if (kind === 'train') E += Math.min(0.9, scenic / 70) + Math.min(0.6, sim.stops.length * 0.3);
   if (I > 9) E -= (I - 9) * 0.8;
   const r2 = (n) => Math.round(Math.max(0, Math.min(15, n)) * 100) / 100;

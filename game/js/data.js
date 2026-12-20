@@ -29,10 +29,14 @@ export const RIDES = {
   funhouse: { w: 2, h: 2, cost: 1700, run: 40, E: 3.5, I: 1.9, Q: 1.0, cap: 10, dur: 14, price: 5.5 },
   cinema: { w: 3, h: 2, cost: 3000, run: 70, E: 4.9, I: 3.2, Q: 2.4, cap: 20, dur: 16, price: 8 },
   pendulum: { w: 3, h: 3, cost: 4400, run: 95, E: 6.7, I: 7.0, Q: 5.0, cap: 16, dur: 13, price: 11 },
+  // version 4
+  darkride: { w: 3, h: 2, cost: 3400, run: 70, E: 4.6, I: 1.8, Q: 0.9, cap: 12, dur: 18, price: 7.5 }, // a dark ride: little cars through a building
+  starwheel: { w: 3, h: 3, cost: 4000, run: 85, E: 6.2, I: 7.0, Q: 6.0, cap: 12, dur: 13, price: 10 },
+  loopring: { w: 3, h: 1, cost: 4600, run: 95, E: 6.6, I: 7.8, Q: 5.6, cap: 10, dur: 12, price: 11 },
 };
 // shown from gentle to wild
 export const RIDE_ORDER = ['carousel', 'castle', 'slide', 'maze', 'minigolf', 'teacups', 'planes', 'ferris', 'funhouse', 'tower',
-  'swing', 'bumper', 'cinema', 'haunted', 'pirate', 'octopus', 'tumbler', 'drop', 'pendulum', 'slingshot'];
+  'swing', 'bumper', 'cinema', 'haunted', 'darkride', 'pirate', 'octopus', 'tumbler', 'starwheel', 'drop', 'pendulum', 'loopring', 'slingshot'];
 
 // Stalls (1x1). need = which guest need they serve ('aid' takes away nausea). A price of 0 means free to use.
 export const STALLS = {
@@ -84,11 +88,20 @@ export const SCENERY = [
   { id: 'mushroom', cost: 70, beauty: 3 },
   { id: 'lantern', cost: 45, beauty: 2 },
   { id: 'fence', cost: 12, beauty: 1 },
+  // version 4: for the new parks
+  { id: 'sandstone', cost: 40, beauty: 3 },
+  { id: 'fern', cost: 20, beauty: 2 },
+  { id: 'tiki', cost: 90, beauty: 4 },
+  { id: 'lavarock', cost: 50, beauty: 3 },
+  { id: 'neon', cost: 110, beauty: 4 },
+  { id: 'tank', cost: 80, beauty: 3 },
 ];
 // the order in the build menu
-export const SCENERY_ORDER = ['oak', 'birch', 'pine', 'snowpine', 'cherry', 'maple', 'palm', 'cactus', 'bush', 'hedge', 'topiary', 'flowers',
-  'tulips', 'planter', 'rock', 'fence', 'bench', 'bin', 'picnic', 'lamp', 'lantern', 'torch', 'flag', 'clock', 'mushroom', 'fountain',
-  'statue', 'windmill', 'gazebo', 'snowman'];
+export const SCENERY_ORDER = ['oak', 'birch', 'pine', 'snowpine', 'cherry', 'maple', 'palm', 'fern', 'cactus', 'bush', 'hedge', 'topiary', 'flowers',
+  'tulips', 'planter', 'rock', 'sandstone', 'lavarock', 'fence', 'bench', 'bin', 'picnic', 'lamp', 'lantern', 'torch', 'neon', 'flag', 'clock',
+  'mushroom', 'tiki', 'fountain', 'statue', 'tank', 'windmill', 'gazebo', 'snowman'];
+// scenery that lights up at night (counted for the Midnight Fair's goal)
+export const LIGHTS = ['lamp', 'lantern', 'torch', 'neon'];
 export const SCN = Object.fromEntries(SCENERY.map((s, i) => (s ? [s.id, i] : ['none', 0])));
 
 // Tracked rides. maxH = how many height levels above the station the track may climb.
@@ -128,10 +141,28 @@ export const COASTERS = {
     mu: 0.02, powered: 4.5, rail: '#b4bcc9', tie: '#8a5a35', sup: '#b9b2a6', car: '#d63a5f', run: 50,
     noChain: true, noBoost: true, noBrake: true, maxTrains: 3, trainGap: 90,
   },
+  // version 4. A wild mouse: single cars, tight flat hairpins high up, steep little drops.
+  mouse: {
+    maxH: 10, steep: true, loop: false, bank: false, cork: false, piece: 70, station: 650, cars: 1, cap: 4,
+    mu: 0.015, rail: '#c9d1de', tie: '#7d8799', sup: '#3b8ed0', car: '#ef476f', run: 70, look: 'steel', maxTrains: 5, trainGap: 34,
+  },
+  // A spinning coaster: round cars that turn freely as they go (spin: see drawCar in track.js), a little wilder on the stomach.
+  spin: {
+    maxH: 12, steep: true, loop: false, bank: false, cork: false, piece: 75, station: 750, cars: 2, cap: 8, spin: true,
+    mu: 0.016, rail: '#ffd23f', tie: '#f78c1f', sup: '#4b5464', car: '#06d6a0', run: 80, look: 'steel', carLook: 'spin', maxTrains: 4, trainGap: 50,
+  },
+  // A water coaster: big boats in a trough, pulled up lifts and rolling like a coaster, with splashes at the bottom of its drops.
+  aqua: {
+    maxH: 16, steep: true, loop: false, bank: false, cork: false, piece: 85, station: 900, cars: 3, cap: 12,
+    mu: 0.019, rail: '#f4f6fa', tie: '#4fb8ee', sup: '#e9edf3', car: '#ef476f', run: 110, look: 'flume', carLook: 'flume',
+    noBoost: true, noBrake: true, maxTrains: 4, trainGap: 60,
+  },
 };
-export const COASTER_ORDER = ['mini', 'wood', 'steel', 'launch', 'hyper', 'flume', 'train'];
+export const COASTER_ORDER = ['mini', 'mouse', 'wood', 'spin', 'steel', 'launch', 'hyper', 'aqua', 'flume', 'train'];
 /** A real coaster (not a water ride or the railway)? Only those count for coaster goals and achievements. */
 export const isCoaster = (ctype) => !COASTERS[ctype].kind;
+/** A ride on water (the log flume and the water coaster): drawn as a trough, splashes at the bottom of its drops. */
+export const wetRide = (ctype) => (COASTERS[ctype].look || ctype) === 'flume';
 /** A piece guests get on and off at: the station, or one of a railway's further platforms. */
 export const isPlat = (p) => p.t === 'station' || p.t === 'stop';
 // Ready-made coasters, written as design words (see pieceWord in coaster.js). e = excitement on flat
@@ -144,9 +175,13 @@ export const DESIGNS = {
   comet: { ctype: 'steel', e: 7.7, w: 20, h: 8, col: 1, words: 's1c s1c s1c s1c s1c s1c s1c s1c s1c s1c s0 wr0b wr0b s-2 s-2 s-2 s-2 s-2 s0 loop s1 s1 s-1 s-1 cork s1 s1 wr0b s-1 s-1 brake brake brake r0b s0 s0 r0b s0 s0 s0 l0b' },
   rocket: { ctype: 'launch', e: 8.5, w: 26, h: 4, words: 's0 s0 s2 s2 s2 s2 s2 s2 s0 s-2 s-2 s-2 s-2 s-2 s-2 s0 loop s1 s1 wr0b wr0b s-1 s-1 cork s1 s1 s-1 s-1 brake brake brake brake s0 s0 s0 s0 s0 s0 s0 s0 s0 s0 s0 r0b s0 s0 r0b' },
   titan: { ctype: 'hyper', e: 9.6, w: 31, h: 4, words: 's2c s2c s2c s2c s2c s2c s2c s2c s2c s2c s0 s-2 s-2 s-2 s-2 s-2 s-2 s-2 s-2 s-2 s-2 s0 wr0b wr0b s2 s2 s2 s2 s2 s0 s-2 s-2 s-2 s-2 s1 s1 s1 s-1 s-1 s-1 s1 s1 s-1 s-1 s0 s-1 s-1 brake brake brake s0 wr0b wr0b s0 s0' },
+  // version 4
+  scurry: { ctype: 'mouse', e: 4.5, w: 11, h: 5, words: 's1c s1c s1c s1c s1c s0 r0 r0 s0 l0 l0 s0 r0 r0 s-1 s-1 s0 l0 l0 s-1 s-1 brake l0 s0 s0 l0 s0 s0 s0 s0 s0 s0 s0 s0 s0 r0 r-1' },
+  whirl: { ctype: 'spin', e: 4.3, w: 11, h: 7, words: 's1c s1c s1c s1c s1c s0 r0 s-1 r0 s-1 l0 s-1 s1 s-1 r0 r0 s-1 s0 brake s0 l0 s0 s0 s0 s0 s0 s0 r0 r-1' },
+  tidal: { ctype: 'aqua', e: 5.4, w: 13, h: 11, words: 's1c s1c s1c s1c s1c s1c s1c s0 r0 s-2 s-2 s-2 s0 s0 s1c s1c s1c s0 r0 s-1 s-1 s-1 s0 s0 s0 s0 s0 s0 s0 s0 r0 s0 s0 s0 s0 s0 s0 s0 s0 s0 r-1' },
   falls: { ctype: 'flume', e: 5, w: 11, h: 7, words: 's1c s1c s1c s1c s0 r0 s0 s-2 s-2 s0 s0 r0 s0 s1c s1c s1c s0 s-1 s-1 s-1 s0 r0 s0 s0 s0 s0 s0 r0 s0' },
 };
-export const DESIGN_ORDER = ['hopper', 'twister', 'timber', 'thunder', 'comet', 'rocket', 'titan', 'falls'];
+export const DESIGN_ORDER = ['hopper', 'twister', 'scurry', 'timber', 'thunder', 'whirl', 'comet', 'rocket', 'titan', 'tidal', 'falls'];
 
 // Paint for a coaster: [rails, ties, train]. Index 0 means the type's own colours.
 export const TRACK_COLORS = [
@@ -171,6 +206,7 @@ export const RESEARCH = [
   { id: 'r_ferris', unlocks: ['ferris'], pts: 300 },
   { id: 'r_pizza', unlocks: ['pizza', 'popcorn'], pts: 250 },
   { id: 'r_wood', unlocks: ['wood'], pts: 450 },
+  { id: 'r_mouse', unlocks: ['mouse'], pts: 450 },
   { id: 'r_maze', unlocks: ['maze'], pts: 250 },
   { id: 'r_planes', unlocks: ['planes'], pts: 300 },
   { id: 'r_swing', unlocks: ['swing'], pts: 350 },
@@ -184,27 +220,36 @@ export const RESEARCH = [
   { id: 'r_tower', unlocks: ['tower'], pts: 400 },
   { id: 'r_minigolf', unlocks: ['minigolf'], pts: 300 },
   { id: 'r_steel', unlocks: ['steel'], pts: 600 },
+  { id: 'r_spin', unlocks: ['spin'], pts: 550 },
   { id: 'r_statue', unlocks: ['statue', 'topiary', 'picnic', 'torch', 'snowman'], pts: 200 },
   { id: 'r_aid', unlocks: ['firstaid'], pts: 250 },
   { id: 'r_coffee', unlocks: ['coffee', 'hats'], pts: 300 },
   { id: 'r_funhouse', unlocks: ['funhouse'], pts: 400 },
   { id: 'r_haunted', unlocks: ['haunted'], pts: 450 },
+  { id: 'r_darkride', unlocks: ['darkride'], pts: 450 },
   { id: 'r_photo', unlocks: ['photo'], pts: 300 },
   { id: 'r_octopus', unlocks: ['octopus'], pts: 450 },
   { id: 'r_booster', unlocks: ['booster'], pts: 350 },
+  { id: 'r_aqua', unlocks: ['aqua'], pts: 600 },
   { id: 'r_cinema', unlocks: ['cinema'], pts: 450 },
   { id: 'r_drop', unlocks: ['drop'], pts: 500 },
   { id: 'r_charm', unlocks: ['clock', 'gazebo', 'windmill', 'mushroom', 'lantern'], pts: 300 },
   { id: 'r_tumbler', unlocks: ['tumbler'], pts: 500 },
+  { id: 'r_starwheel', unlocks: ['starwheel'], pts: 500 },
   { id: 'r_launch', unlocks: ['launch'], pts: 600 },
   { id: 'r_pendulum', unlocks: ['pendulum'], pts: 550 },
+  { id: 'r_loopring', unlocks: ['loopring'], pts: 600 },
   { id: 'r_slingshot', unlocks: ['slingshot'], pts: 600 },
   { id: 'r_hyper', unlocks: ['hyper'], pts: 700 },
+  { id: 'r_exotic', unlocks: ['sandstone', 'fern', 'tiki', 'lavarock', 'neon', 'tank'], pts: 300 },
 ];
 export const RESEARCH_LEVELS = [0, 100, 200, 400]; // cost and points per month
 
 // Goal kinds: open, guests, coaster (excitement), rating, value, coasters (how many open),
-// rides (how many rides and coasters open), inv (inversions on one coaster), high (metres), speed (km/h).
+// rides (how many rides and coasters open), inv (inversions on one coaster), high (metres), speed (km/h),
+// and since version 4: lit (pieces of scenery that light up), happy (average happiness n with at least g guests),
+// drop (metres, the biggest drop of a coaster), wet (excitement of a log flume or water coaster),
+// income (earned in the month before), kinds (how many different kinds of tracked ride are open).
 const MEADOW_GOALS = [
   { id: 'g_open', k: 'open', reward: 1500 },
   { id: 'g_guests1', k: 'guests', n: 40, reward: 2000 },
@@ -245,8 +290,39 @@ export const SCENARIOS = {
       { k: 'inv', n: 3, reward: 6000 }, { k: 'rating', n: 800, reward: 8000 }, { k: 'coaster', n: 8, reward: 0 },
     ],
   },
+  // version 4. night: it never gets light here (see darkness() in sim.js).
+  night: {
+    theme: 'dusk', night: 1, cash: 15000, need: 6, extra: ['lamp', 'lantern', 'torch', 'neon', 'pine', 'birch', 'haunted', 'darkride'], stars: [2, 4, 6],
+    goals: [
+      { k: 'open', reward: 1500 }, { k: 'lit', n: 30, reward: 3000 }, { k: 'guests', n: 120, reward: 4000 },
+      { k: 'rides', n: 10, reward: 5000 }, { k: 'happy', n: 80, g: 150, reward: 6000 }, { k: 'rating', n: 850, reward: 0 },
+    ],
+  },
+  canyon: {
+    theme: 'canyon', cash: 16000, need: 9, extra: ['cactus', 'rock', 'sandstone', 'wood', 'mouse', 'icecream'], stars: [2, 4, 6],
+    goals: [
+      { k: 'open', reward: 1500 }, { k: 'coaster', n: 6, reward: 3000 }, { k: 'drop', n: 30, reward: 5000 },
+      { k: 'coasters', n: 3, reward: 6000 }, { k: 'speed', n: 110, reward: 8000 }, { k: 'guests', n: 280, reward: 0 },
+    ],
+  },
+  volcano: {
+    theme: 'volcano', cash: 18000, need: 12, extra: ['palm', 'fern', 'tiki', 'lavarock', 'rock', 'icecream', 'flume'], stars: [2, 4, 6],
+    goals: [
+      { k: 'open', reward: 1500 }, { k: 'guests', n: 100, reward: 3000 }, { k: 'wet', n: 6, reward: 5000 },
+      { k: 'rides', n: 12, reward: 6000 }, { k: 'rating', n: 850, reward: 8000 }, { k: 'coaster', n: 9, reward: 0 },
+    ],
+  },
+  rooftops: {
+    theme: 'city', cash: 20000, need: 15, extra: ['tank', 'planter', 'lamp', 'bench', 'fence', 'coffee', 'spin'], stars: [2, 4, 6],
+    goals: [
+      { k: 'open', reward: 1500 }, { k: 'guests', n: 150, reward: 4000 }, { k: 'income', n: 8000, reward: 6000 },
+      { k: 'kinds', n: 5, reward: 8000 }, { k: 'value', n: 300000, reward: 10000 }, { k: 'guests', n: 350, reward: 0 },
+    ],
+  },
 };
-export const SCENARIO_ORDER = ['meadows', 'lake', 'dunes', 'frost'];
+export const SCENARIO_ORDER = ['meadows', 'lake', 'dunes', 'frost', 'night', 'canyon', 'volcano', 'rooftops'];
+// Every scenario's three stars together.
+export const ALL_STARS = SCENARIO_ORDER.length * 3;
 export const GOALS = MEADOW_GOALS; // kept for older code paths; use goalsOf() for the park being played
 
 export const ACHIEVEMENTS = [
@@ -275,6 +351,12 @@ export const ACHIEVEMENTS = [
   { id: 'spotless', icon: '🧹' },
   { id: 'challenger', icon: '🎯' },
   { id: 'challenge-10', icon: '🏅' },
+  // version 4
+  { id: 'daily-done', icon: '📅' },
+  { id: 'collector', icon: '🎡' },
+  { id: 'masterpiece', icon: '💎' },
+  { id: 'traveller', icon: '🧭' },
+  { id: 'stars-24', icon: '🌌' },
 ];
 
 // Staff. wage = per month, max = how many of a kind a park can employ.

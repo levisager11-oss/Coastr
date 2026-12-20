@@ -98,8 +98,53 @@ const MAPS = {
     hills: [[30, 20, 15, 6], [12, 9, 8, 3], [49, 9, 8, 4], [6, 34, 6, 2], [55, 36, 6, 2], [47, 44, 4, 1]],
     water: (x, y) => Math.hypot((x - 46) * 0.85, y - 52) < 2.8 || Math.hypot(x - 12, (y - 48) * 1.2) < 2.2,
   },
+  // version 4. base = land raised everywhere before the hills are added (in levels).
+  night: {
+    seed: 6161, trees: 360, mix: [['pine', 0.4], ['birch', 0.62], ['oak', 0.85], ['bush', 1]],
+    hills: [[8, 8, 8, 3], [50, 7, 8, 3], [5, 33, 6, 2], [55, 38, 6, 2], [14, 52, 5, 1], [47, 50, 5, 2], [31, 4, 6, 2]],
+    water: (x, y) => (Math.abs(y - (19 + 4 * Math.sin(x / 6.5))) < 1.3 && x > 3 && x < 57) || Math.hypot(x - 42, (y - 37) * 1.2) < 2.6,
+  },
+  canyon: {
+    seed: 2727, trees: 260, mix: [['cactus', 0.4], ['rock', 0.62], ['sandstone', 0.86], ['bush', 1]], open: 0.35,
+    base: canyonBase,
+    hills: [[22, 30, 3, 4], [41, 18, 3, 3], [12, 10, 5, 6], [50, 44, 4, 6]],
+    water: (x, y) => y < 42 && Math.abs(x - canyonMid(y)) < 1.5,
+  },
+  volcano: {
+    seed: 8383, trees: 330, mix: [['palm', 0.4], ['fern', 0.66], ['bush', 0.8], ['lavarock', 1]], open: 0.4,
+    base: (x, y) => { const d = Math.hypot(x - 30, y - 16); return d < 2.4 ? 4 : d < 12 ? Math.round(6.4 * (1 - d / 12) + 0.3) : 0; },
+    hills: [[11, 30, 4, 1], [48, 28, 5, 2], [20, 44, 3, 1]],
+    water: (x, y) => !isleLand(x, y),
+    // the top of the volcano is bare rock with a few lumps of lava
+    extra: (x, y, r) => (S.h[idx(x, y)] >= 5 ? (r() < 0.2 ? 'lavarock' : 'none') : null),
+  },
+  rooftops: {
+    seed: 4545, trees: 300, mix: [['tank', 0.3], ['planter', 0.55], ['oak', 0.8], ['bush', 1]], open: 0.3,
+    base: roofBase,
+    hills: [],
+    water: (x, y) => x < 4 || (x < 7 && y < 20),
+  },
 };
 function lakeIsle(x, y) { return Math.hypot(x - 22, y - 22) < 4.3 || Math.hypot(x - 39, y - 27) < 3.7; }
+// Red Canyon: a valley winds up from the entrance between cliffs five levels high, with a few ramps up to the top.
+const canyonMid = (y) => 30 + 9 * Math.sin((N - y) / 11);
+function canyonBase(x, y) {
+  const d = Math.abs(x - canyonMid(y)), w = 6.5 + 1.5 * Math.sin(y / 7);
+  if (d < w) return 0;
+  const ramp = Math.floor(y / 4) % 3 === 0 && y < 52; // here the wall is a slope one level a tile, elsewhere a cliff
+  return ramp ? Math.min(5, Math.ceil(d - w)) : 5;
+}
+// Volcano Isle: an island in the sea with a volcano at the back.
+function isleLand(x, y) {
+  const a = Math.atan2(y - 31, x - 30), r = Math.hypot((x - 30) / 25, (y - 31) / 24);
+  return r < 1 + 0.07 * Math.sin(a * 5) + 0.05 * Math.sin(a * 3 + 1);
+}
+// Rooftop City: blocks of houses between streets two tiles wide, each block one to four levels high (some are little squares).
+function roofBase(x, y) {
+  if (x % 10 < 2 || y % 10 < 2) return 0;
+  const bx = Math.floor(x / 10), by = Math.floor(y / 10), h = (((bx * 73856093) ^ (by * 19349663)) >>> 0) % 7;
+  return h < 2 ? 0 : Math.min(4, h - 1);
+}
 
 function genTerrain(sc) {
   const M = MAPS[sc] || MAPS.meadows, r = rng(M.seed);
@@ -108,6 +153,7 @@ function genTerrain(sc) {
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     let add = 0;
     if (!front(x, y)) {
+      if (M.base) add = M.base(x, y);
       for (const [hx, hy, rad, amp] of M.hills) {
         const d = Math.hypot(x - hx, y - hy);
         if (d < rad) add = Math.max(add, Math.round(amp * (1 - d / rad) + 0.2));
@@ -542,6 +588,7 @@ export function serialize() {
     guestCount: S.guests.length, sentValue: S.sentValue, sentGuests: S.sentGuests, wx: S.wx,
     event: S.event, evNext: S.evNext, yr: S.yr, awards: S.awards, name: S.name,
     lit: encR(S.lit), staff: S.staff, ch: S.ch, sentCh: S.sentCh || 0,
+    daily: S.daily || null, remix: S.remix || null, sentE: S.sentE || 0,
   };
 }
 export function deserialize(d) {
@@ -572,15 +619,17 @@ export function deserialize(d) {
   }
   for (const k of ['nextId', 'cash', 'loan', 'fee', 'open', 'time', 'rating', 'peakGuests', 'unlocked',
     'research', 'goal', 'goalsDone', 'stars', 'ach', 'tut', 'marketing', 'fin', 'names', 'sentValue', 'sentGuests', 'wx',
-    'event', 'evNext', 'yr', 'awards', 'name', 'staff', 'ch', 'sentCh']) {
+    'event', 'evNext', 'yr', 'awards', 'name', 'staff', 'ch', 'sentCh', 'daily', 'remix', 'sentE']) {
     if (d[k] !== undefined) S[k] = d[k];
   }
   // things every park of this kind starts with that were added to the game since this one was saved
-  for (const u of [...START_UNLOCKS, ...(SCENARIOS[S.sc] || SCENARIOS.meadows).extra]) S.unlocked[u] = 1;
+  // (a daily park keeps exactly what the day handed out)
+  if (S.mode !== 'daily') for (const u of [...START_UNLOCKS, ...(SCENARIOS[S.sc] || SCENARIOS.meadows).extra]) S.unlocked[u] = 1;
   S.staff = Object.assign({ clean: 0, mech: 0, fun: 0 }, S.staff);
   S.ch = Object.assign({ cur: null, offers: [], total: 0, n: 0 }, S.ch);
   // a park from before there was staff: the first look at it hires a few people (see sim.js)
   if (d.staff === undefined) S.staffNew = true;
+  if (S.mode !== 'daily') S.daily = null; // (only a daily park runs on the daily clock)
   if (S.sandbox) unlockAll(); // things added to the game since this park was saved
   S.restoreGuests = Math.min(d.guestCount || 0, 400);
   rebuildTrackRegistry();

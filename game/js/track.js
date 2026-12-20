@@ -1,5 +1,5 @@
 // Coaster tracks and trains: how every piece, support, station and car is drawn.
-import { N, DX, DY, COASTERS, TRACK_COLORS, isPlat } from './data.js';
+import { N, DX, DY, COASTERS, TRACK_COLORS, isPlat, wetRide } from './data.js';
 import { S, idx } from './world.js';
 import { pieceSamples, exitDir, bankAt, corkAngle } from './coaster.js';
 import { isoX, isoY, heff, shade, mix } from './iso.js';
@@ -24,7 +24,7 @@ function styleOf(c) {
   if (!st) {
     const T = COASTERS[c.ctype], pal = TRACK_COLORS[c.col | 0];
     // paint: a flume keeps its water and a railway its sleepers and rails
-    st = !pal ? { ...T } : T.kind === 'flume' ? { ...T, rail: pal[0], car: pal[2] } : T.kind === 'train' ? { ...T, car: pal[0] } : { ...T, rail: pal[0], tie: pal[1], car: pal[2] };
+    st = !pal ? { ...T } : wetRide(c.ctype) ? { ...T, rail: pal[0], car: pal[2] } : T.kind === 'train' ? { ...T, car: pal[0] } : { ...T, rail: pal[0], tie: pal[1], car: pal[2] };
     const ink = (col, k) => mix(shade(col, -0.45), INK, k);
     st.railHi = shade(st.rail, 0.5); st.railInk = ink(st.rail, 0.55);
     st.tieHi = shade(st.tie, 0.4); st.tieLo = shade(st.tie, -0.24); st.tieInk = ink(st.tie, 0.6);
@@ -726,6 +726,23 @@ CARS.flume = {
   rear: [-1.1, -0.22, 1.3, -0.22, 1.3, 0.44, -1.34, 0.46, -1.48, 0.22, -1.4, -0.04],
   stripe: [0.14, 0.24], seatCol: '#c99b5f', seatLo: '#8a5a35', bar: -1,
 };
+// version 4: a wild mouse car (one short car with ears) and a round spinning car (turned by car.spin)
+CARS.mouse = {
+  hw: 0.58, top: 0.78, seat: -0.12, back: 0.46, well: [-0.7, 0.62], wellF: [-0.7, 0.34],
+  mid: [-0.84, 0.2, 0.84, 0.2, 1, 0.36, 1, 0.64, 0.86, 0.78, -0.86, 0.78, -1, 0.64, -1, 0.36],
+  front: [-0.9, 0.2, 0.92, 0.2, 1.16, 0.36, 1.16, 0.58, 1.0, 0.8, 0.46, 0.88, -0.9, 0.82, -1.04, 0.64, -1.04, 0.36],
+  rear: [-0.84, 0.2, 0.84, 0.2, 1, 0.36, 1, 0.64, 0.86, 0.78, -0.8, 0.84, -1.04, 0.66, -1.04, 0.36],
+  chassis: [-0.8, 0.02, 0.8, 0.02, 0.8, 0.22, -0.8, 0.22], cw: 0.42,
+  wheels: [0.62, 0.52, 0.08, 1.7], stripe: [0.3, 0.44], seatCol: '#fff1cf', seatLo: '#d9c49a', bar: 0,
+};
+CARS.spin = {
+  hw: 0.82, top: 0.74, seat: 0.05, back: 0.5, well: [-0.66, 0.62], wellF: [-0.66, 0.62], spin: 1,
+  mid: [-0.8, 0.16, 0.8, 0.16, 0.9, 0.3, 0.9, 0.66, 0.78, 0.76, -0.78, 0.76, -0.9, 0.66, -0.9, 0.3],
+  front: [-0.8, 0.16, 0.8, 0.16, 0.9, 0.3, 0.9, 0.66, 0.78, 0.76, -0.78, 0.76, -0.9, 0.66, -0.9, 0.3],
+  rear: [-0.8, 0.16, 0.8, 0.16, 0.9, 0.3, 0.9, 0.66, 0.78, 0.76, -0.78, 0.76, -0.9, 0.66, -0.9, 0.3],
+  chassis: [-0.74, 0.02, 0.74, 0.02, 0.74, 0.18, -0.74, 0.18], cw: 0.4,
+  wheels: [0.56, 0.5, 0.08, 1.7], stripe: [0.36, 0.5], seatCol: '#fff1cf', seatLo: '#d9c49a', bar: 0,
+};
 // a little steam engine in front, open carriages with a roof behind
 CARS.train = {
   hw: 0.54, top: 0.66, seat: -0.2, back: 0.5, well: [-0.86, 0.8], wellF: [-0.86, 0.8], loco: 1, roof: 1.62,
@@ -807,21 +824,33 @@ export function drawCar(ctx, c, car) {
   let fx = car.tx * 4, fy = car.ty * 4, fz = car.tz * 2;
   const fl = Math.hypot(fx, fy, fz) || 1;
   fx /= fl; fy /= fl; fz /= fl;
-  const sx = car.sx, sy = car.sy, sz = car.sz || 0;
+  let sx = car.sx, sy = car.sy, sz = car.sz || 0;
   const ux = fy * sz - fz * sy, uy = fz * sx - fx * sz, uz = fx * sy - fy * sx;
   OX = (car.x - car.y) * 32; OY = (car.x + car.y) * 16 - (car.z * 2 + ZO) * 8;
   FX = (fx - fy) * 8; FY = (fx + fy) * 4 - fz * 8;
   SX = (sx - sy) * 8; SY = (sx + sy) * 4 - sz * 8;
   UX = (ux - uy) * 8; UY = (ux + uy) * 4 - uz * 8;
   // how much each axis looks at the viewer, and how much light it catches (from above and the left)
-  const vf = fx + fy + fz, vs = sx + sy + sz, vu = ux + uy + uz;
-  const lf = fz * 0.5 + (fy - fx) * 0.22, ls = sz * 0.5 + (sy - sx) * 0.22, lu = uz * 0.5 + (uy - ux) * 0.22;
+  let vf = fx + fy + fz, vs = sx + sy + sz;
+  const vu = ux + uy + uz;
+  let lf = fz * 0.5 + (fy - fx) * 0.22, ls = sz * 0.5 + (sy - sx) * 0.22;
+  const lu = uz * 0.5 + (uy - ux) * 0.22;
   const pr = car.first ? M.front : car.last ? M.rear : M.mid, taper = car.first ? M.taper : null;
-  const hw = M.hw, top = M.top, nearB = vs > 0 ? hw : -hw, up = vu > 0;
+  const hw = M.hw, top = M.top, up = vu > 0;
+  let nearB = vs > 0 ? hw : -hw;
+  // a spinning car: its running gear follows the track, the tub on top turns round the up axis
+  const turnTub = () => {
+    const cr = Math.cos(car.spin || 0), sr = Math.sin(car.spin || 0);
+    const nfx = fx * cr + sx * sr, nfy = fy * cr + sy * sr, nfz = fz * cr + sz * sr;
+    sx = sx * cr - fx * sr; sy = sy * cr - fy * sr; sz = sz * cr - fz * sr; fx = nfx; fy = nfy; fz = nfz;
+    FX = (fx - fy) * 8; FY = (fx + fy) * 4 - fz * 8; SX = (sx - sy) * 8; SY = (sx + sy) * 4 - sz * 8;
+    vf = fx + fy + fz; vs = sx + sy + sz; lf = fz * 0.5 + (fy - fx) * 0.22; ls = sz * 0.5 + (sy - sx) * 0.22; nearB = vs > 0 ? hw : -hw;
+  };
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
 
   if (!fine) {
     // from far away: the body and two dots for heads
+    if (M.spin) turnTub();
     prism(ctx, pr, taper, hw, T.carPal, null, vf, vs, vu, lf, ls, lu);
     if (up && !loco) for (let k = 0; k < Math.min(2, car.riders); k++) {
       const b = k ? 0.28 : -0.28;
@@ -888,6 +917,10 @@ export function drawCar(ctx, c, car) {
       ctx.fill();
     }
     prism(ctx, pr, taper, hw, T.carPal, T.carInk, vf, vs, vu, lf, ls, lu);
+  } else if (M.spin) {
+    running(); prism(ctx, M.chassis, null, M.cw, UNDER, T.carInk, vf, vs, vu, lf, ls, lu);
+    turnTub();
+    prism(ctx, pr, taper, hw, T.carPal, T.carInk, vf, vs, vu, lf, ls, lu);
   } else {
     if (up) running(); else if (!loco) people();
     if (up) prism(ctx, M.chassis, null, M.cw, UNDER, T.carInk, vf, vs, vu, lf, ls, lu);
@@ -940,6 +973,20 @@ export function drawCar(ctx, c, car) {
     if (car.first) { mv(ctx, 1.2, 0, 0.34); ln(ctx, 0.3, 0, 0.63); ln(ctx, w[1], 0, top + 0.02); } else { mv(ctx, 0.98, 0, top + 0.01); ln(ctx, w[1], 0, top + 0.01); }
     mv(ctx, w[0], 0, top + 0.01); ln(ctx, -1.02, 0, top + 0.01);
     ctx.stroke(); ctx.lineCap = 'round';
+  } else if (c.ctype === 'mouse') {
+    // round ears behind the riders and a pair of eyes on the nose
+    ctx.fillStyle = T.car; ctx.strokeStyle = T.carInk; ctx.lineWidth = 1;
+    for (const b of [-0.4, 0.4]) {
+      const x = OX - 0.86 * FX + b * SX + 1.12 * UX, y = OY - 0.86 * FY + b * SY + 1.12 * UY;
+      ctx.beginPath(); ctx.arc(x, y, 2.6, 0, TAU); ctx.fill(); ctx.stroke();
+    }
+    if (0.22 * vf + 0.16 * vu > 0) {
+      ctx.fillStyle = '#ffffff'; ctx.beginPath();
+      for (const b of [-0.24, 0.24]) { const x = OX + 1.08 * FX + b * SX + 0.66 * UX, y = OY + 1.08 * FY + b * SY + 0.66 * UY; ctx.moveTo(x + 1.8, y); ctx.arc(x, y, 1.8, 0, TAU); }
+      ctx.fill();
+      ctx.fillStyle = INK; ctx.beginPath();
+      const x = OX + 1.22 * FX + 0.66 * UX, y = OY + 1.22 * FY + 0.66 * UY; ctx.arc(x, y, 1.4, 0, TAU); ctx.fill();
+    }
   } else if (c.ctype === 'mini' && car.first) {
     // the front car has a face: two big headlamp eyes and a pair of feelers
     const eye = (r, col, da) => {

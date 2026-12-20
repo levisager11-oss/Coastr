@@ -14,8 +14,8 @@ export function buildDemo() {
   };
   path(20, 22, 20, 35); path(12, 30, 27, 30); path(13, 25, 27, 25); path(13, 25, 13, 30); path(27, 22, 27, 30); path(20, 22, 27, 22); path(13, 21, 13, 25); path(13, 21, 17, 21);
   const rides = [['carousel', 21, 31], ['teacups', 17, 31], ['ferris', 21, 26], ['swing', 14, 26], ['pirate', 15, 24], ['castle', 24, 31],
-    ['drop', 28, 26], ['bumper', 23, 27], ['haunted', 10, 26], ['slide', 21, 33], ['octopus', 14, 31], ['tower', 28, 23], ['maze', 10, 22],
-    ['tumbler', 22, 23], ['slingshot', 14, 23]];
+    ['drop', 28, 26], ['bumper', 23, 27], ['haunted', 10, 26], ['slide', 21, 33], ['octopus', 14, 31], ['tower', 28, 23], ['starwheel', 10, 22],
+    ['darkride', 22, 23], ['loopring', 14, 23]];
   for (const [id, x, y] of rides) { const q = placeRide(id, x + ox, y + oy, 0); if (!q.ok && typeof process !== 'undefined') console.log('demo ride failed', id, q.why); }
   for (const [id, x, y] of [['burger', 19, 28], ['drinks', 19, 27], ['icecream', 21, 24], ['toilet', 19, 33], ['gift', 26, 29],
     ['candy', 25, 26], ['coffee', 17, 26], ['hats', 19, 31]]) placeStall(id, x + ox, y + oy);

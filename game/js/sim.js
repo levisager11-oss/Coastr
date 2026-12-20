@@ -1,7 +1,7 @@
 // The park simulation: time, rides, guest arrivals, money, research, goals, rating.
 import {
   N, RIDES, STALLS, SCENERY, COASTERS, RESEARCH, RESEARCH_LEVELS, SCENARIOS, DAY_LEN, MONTH_DAYS, MAX_GUESTS, DAY_CYCLE, CHALLENGES,
-  isCoaster,
+  isCoaster, wetRide, LIGHTS, SCN,
 } from './data.js';
 import { S, idx, accessTiles, spend, earn, canAfford, parkValue, emit, countWater, objValue, net, platforms } from './world.js';
 import { field, makeGuest, updateGuest, unloadRider, rideUsable, rideStats, think, buzz } from './guests.js';
@@ -56,6 +56,8 @@ export function initAfterLoad() {
 // ---------- park numbers ----------
 export function attraction() {
   let a = 0, best = 0, top = 0, rides = 0, food = 0, drink = 0, toilet = 0, coasters = 0, maxInv = 0, maxHm = 0, maxKmh = 0, flume = 0, rail = 0, flat = 0;
+  let maxDrop = 0, wet = 0;
+  const kinds = new Set();
   for (const id in S.objs) {
     const o = S.objs[id];
     if (o.kind === 'stall') {
@@ -70,18 +72,28 @@ export function attraction() {
       if (o.kind === 'coaster') {
         a += (8 + st.E * 6) * buzz(o); top = Math.max(top, st.E);
         const kind = COASTERS[o.ctype].kind;
+        kinds.add(o.ctype);
+        if (wetRide(o.ctype)) wet = Math.max(wet, st.E);
         if (kind === 'flume') flume = Math.max(flume, st.E);
         else if (kind === 'train') rail = Math.max(rail, platforms(o).length);
         else {
           // only real coasters count for the coaster goals
           best = Math.max(best, st.E); coasters++;
           maxInv = Math.max(maxInv, o.inv || 0); maxHm = Math.max(maxHm, o.sim.maxH * 2); maxKmh = Math.max(maxKmh, o.sim.maxV * 3.6);
+          maxDrop = Math.max(maxDrop, o.sim.bigDrop || 0);
         }
       }
       else { a += (5 + st.E * 3) * buzz(o); flat++; }
     }
   }
-  return { a, flat, best, top, rides, food, drink, toilet, coasters, maxInv, maxHm, maxKmh, flume, rail };
+  return { a, flat, best, top, rides, food, drink, toilet, coasters, maxInv, maxHm, maxKmh, flume, rail, maxDrop, wet, kinds: kinds.size };
+}
+/** Pieces of scenery that light up at night. */
+const LIGHT_CODES = new Set(LIGHTS.map((id) => SCN[id]));
+export function lights() {
+  let n = 0;
+  for (let i = 0; i < N * N; i++) if (LIGHT_CODES.has(S.scn[i])) n++;
+  return n;
 }
 export function beauty() {
   let b = 0;
@@ -106,13 +118,17 @@ export function guestTarget(att) {
 export function darkness() {
   const p = (S.time % DAY_CYCLE) / DAY_CYCLE;
   const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-  return ss(0.62, 0.72, p) * (1 - ss(0.92, 1, p));
+  const d = ss(0.62, 0.72, p) * (1 - ss(0.92, 1, p));
+  // the Midnight Fair never sees the day: dusk at the lightest, deep night in the middle of the cycle
+  return SCENARIOS[S.sc] && SCENARIOS[S.sc].night ? 0.72 + 0.28 * d : d;
 }
 export const isWet = () => S.wx && (S.wx.kind === 'rain' || S.wx.kind === 'snow');
 function updateWeather(dt) {
   const w = S.wx || (S.wx = { kind: 'sun', t: 60 });
   w.t -= dt;
   if (w.t > 0) return;
+  // the daily park has the same weather for everyone: sunny and cloudy spells, no rain
+  if (S.daily) { w.kind = w.kind === 'sun' ? 'cloud' : 'sun'; w.t = w.kind === 'sun' ? 100 : 50; return; }
   const r = Math.random(), th = S.theme;
   if (th === 'desert') { w.kind = r < 0.85 ? 'sun' : 'cloud'; }
   else if (th === 'snow') { w.kind = r < 0.45 ? 'sun' : r < 0.7 ? 'cloud' : 'snow'; }
@@ -391,6 +407,12 @@ export function goalProgress(i, att) {
     case 'inv': return att.maxInv / g.n;
     case 'high': return att.maxHm / g.n;
     case 'speed': return att.maxKmh / g.n;
+    case 'lit': return (S.litNow || 0) / g.n;
+    case 'happy': return (avgHappy() / g.n) * (S.guests.length >= g.g ? 1 : Math.min(0.95, S.guests.length / g.g));
+    case 'drop': return att.maxDrop / g.n;
+    case 'wet': return att.wet / g.n;
+    case 'income': { const f = S.fin.last || {}; return ((f.tickets || 0) + (f.rides || 0) + (f.stalls || 0)) / g.n; }
+    case 'kinds': return att.kinds / g.n;
     default: return Math.max(0, parkValue() / g.n);
   }
 }
@@ -405,7 +427,7 @@ function checkGoals(att) {
     emit('goal', { i: S.goal, reward: g.reward });
     S.goal++;
   }
-  if (S.goal >= goals.length) { S.goalsDone = true; if (S.sc === 'meadows') award('career-done'); }
+  if (S.goal >= goals.length) { S.goalsDone = true; if (S.sc === 'meadows') award('career-done'); emit('allgoals'); }
   const st = starsFor(S.goal);
   if (st > (S.stars || 0)) { S.stars = st; emit('star', { n: st }); }
 }
@@ -533,6 +555,8 @@ function checkAchievements(att) {
   if (S.rating >= 800) award('rating-800');
   if (S.sceneryCount >= 300) award('gardener');
   if (parkValue() >= 250000) award('tycoon');
+  if (att.kinds >= 6) award('collector');
+  if (att.best >= 9) award('masterpiece');
   for (const id in S.objs) {
     const o = S.objs[id];
     if (o.kind !== 'coaster' || !rideUsable(o) || !isCoaster(o.ctype)) continue;
@@ -548,7 +572,7 @@ function checkAchievements(att) {
 function everySecond() {
   const att = attraction();
   S.att = att;
-  if (S.beautyPv !== S.pv) { S.beautyNow = beauty(); S.beautyPv = S.pv; S.waterNow = countWater(); }
+  if (S.beautyPv !== S.pv) { S.beautyNow = beauty(); S.beautyPv = S.pv; S.waterNow = countWater(); S.litNow = lights(); }
   syncCrew();
   // how much litter lies about; a little of it is blown away or picked up by tidy guests every second
   let litter = 0;
@@ -561,6 +585,9 @@ function everySecond() {
   // a guest's copy of a shared park: the host's game keeps the rating, goals and awards, and how
   // many guests there are; this copy only brings in as many guests to walk about
   if (net.mirror) { S.target = S.open ? net.hostGuests : 0; return; }
+  // the daily park ends after its months: what the park is worth then is the score
+  const D = S.daily;
+  if (D && !D.done && S.time >= D.end) { D.done = true; D.score = parkValue(); emit('dailyend', { score: D.score }); }
   updateRating(att);
   S.target = S.open ? guestTarget(att) : 0;
   if (S.guests.length > S.peakGuests) S.peakGuests = S.guests.length;

@@ -62,8 +62,22 @@ TOKI_KEY="$TOKI_KEY" node /tmp/toki-upload.mjs .
 - Achievement ids in `toki.json` must match `ACHIEVEMENTS` in `data.js` and the `award()` calls in
   `sim.js`. Uploads add and update achievements but never delete them.
 - High-score lists: the main list is park value, the `guests` list is the most guests at once, the
-  `challenges` list is the most challenges won in one park (`sendScores` in `main.js`). Scores and achievements come from the scenarios, never the sandbox.
-  The three star achievements are sent from `noteStars` in `main.js`, not from `sim.js`.
+  `challenges` list is the most challenges won in one park, `coaster` is the excitement of the best coaster
+  times 100 (`sendScores` in `main.js`), and `daily` (a day list) is the daily park's value at its end
+  (`dailyEnd` in `main.js`). A daily park sends only `coaster` and `daily`. Scores and achievements come from the
+  scenarios and the daily park, never the sandbox.
+  The star achievements (`star-1`, `stars-6`, `stars-12`, `stars-24`, `traveller`) are sent from `noteStars` in
+  `main.js`, and `daily-done` from `dailyEnd`, not from `sim.js`.
+- Stats moments (`toki.event`): `stat()` in `main.js`, also reached from `ui.js` as `ui.hooks.stat`. The names and
+  when they are sent are listed in `README.md`; keep that list and the code the same, at most about 20 names.
+- Creations ("Parks by players", `"creations": true`): a park is published as its park code (`parkCode`) with a
+  480x360 JPEG of the view (`publishPark` in `main.js`). Opening one (`openCreation`) stores it as a new sandbox
+  park in its own slot, like a park code, with `S.remix` = the creation's id, which is passed as `remixOf` when it
+  is published again. The menu button only shows when `toki.shareState` is `ready` or `login`; Publish only when it
+  is `ready`. Names from players are shown with `esc()`.
+- To test these without Toki, serve the game in an iframe from a page that answers its messages the way Toki does
+  (see `toki-save.js`): answer `hello` with `save`, `share-state` with `ready`, and each `creations` message with
+  `{ wait: true }` and then `{ result }`.
 
 ### How Toki shows the game (this has caused real bugs)
 
@@ -73,6 +87,8 @@ TOKI_KEY="$TOKI_KEY" node /tmp/toki-upload.mjs .
   10 px from the top-right corner. Keep a 56x56 corner free of game controls. On phone layouts the
   first top row holds only numbers and every button sits in the second row; wider layouts get
   `.embedded #top { padding-right }`.
+- The inline Toki script in `index.html` is a copy of Toki's `toki-save.js` (v17 since Coastr 4.0); replace it
+  whole when Toki has a newer one.
 - Toki injects `toki-save.js` into the page. It mirrors all of `localStorage` to the player's
   account, provides `window.toki.score()` / `window.toki.achievement()`, and cancels `touchmove`
   outside scrollable elements. Keep saves small and keep scrollable areas as real
@@ -129,6 +145,12 @@ Durable Object per room, at `wss://coastr-rooms.levisager.workers.dev` (`RELAY` 
 - Terrain is one height per tile (0..8). For coaster physics one level is 2 m and one tile is 4 m.
 
 **Scenarios**
+- Eight scenarios since 4.0 (`ALL_STARS` = 24). `night` (Midnight Fair) has `night: 1`: `darkness()` in `sim.js`
+  never goes below 0.72 there. Goal kinds added in 4.0: `lit`, `happy` (with `g` guests), `drop`, `wet`, `income`,
+  `kinds`; each needs a case in `goalProgress` (`sim.js`), `goalText` (`ui.js`) and a tip `gh_<kind>` in `i18n.js`.
+- Maps can raise land everywhere first (`base` in `MAPS`, used by the canyon and the city blocks) and change the
+  trees after they are placed (`extra`). Theme flags in `THEMES` (`render.js`): `ripple` (ripples instead of grass
+  tufts), `windows` (house windows on cliff faces, Rooftop City), `peak` (high ground turns to that colour).
 - A scenario (`SCENARIOS` in `data.js`) is a map, a theme, starting money and a goal list; `stars`
   says how many finished goals give one, two and three stars. `meadows` is the original career:
   keep its goals and their order, because saved parks store only the index of the current goal.
@@ -136,6 +158,16 @@ Durable Object per room, at `wss://coastr-rooms.levisager.workers.dev` (`RELAY` 
   water, cliffs and the backdrop) are the `THEMES` table in `render.js`.
 - Stars live in `localStorage` under `coastr.progress`, apart from the saved parks, so starting a
   park again or deleting one does not lose them. `starsOf` also looks at every saved career park.
+
+**The daily park**
+- `daily.js`: `dailyPlan(n)` gives day n's park (n = days since 1970 in UTC) from a seeded generator, the same on
+  every device; `startDaily` builds it with mode `'daily'`, `S.goalsDone = true` and `S.tut = 99`. `S.daily` holds
+  `{ n, day, end, twist, done, score }`; the twist is an event (`S.event`) that lasts the whole run, and the weather
+  is a fixed sunny / cloudy rhythm there (`updateWeather`). It ends in `everySecond` (`sim.js`), and a finished
+  daily park stands still (`frame` in `main.js`).
+- It is saved under `coastr.daily`, outside "Your parks" (the list only reads `coastr.save.*`), and never becomes
+  `progress.last`. `progress.daily` = `{ n, best }` is the day's best. No rooms in a daily park.
+- `deserialize` clears `S.daily` for any park that is not a daily one, so codes and copies never run its clock.
 
 **State**
 - All game state lives in the single mutable object `S` in `world.js`. Change it through the
@@ -163,6 +195,10 @@ Durable Object per room, at `wss://coastr-rooms.levisager.workers.dev` (`RELAY` 
 - `events` (in `world.js`) queues things for the UI: goals, research, achievements, month end.
 
 **Coasters and other tracked rides**
+- Since 4.0: the wild mouse (`mouse`), the spinning coaster (`spin`: `spin: true` on the type, its cars use
+  `CARS.spin` and the car's `spin` angle, so the tub turns on its running gear in `drawCar`) and the water coaster
+  (`aqua`: a real coaster drawn with the flume's trough and boats). `wetRide(ctype)` is true for anything drawn as a
+  trough (spray, splash sounds, the `wet` goal); use it rather than `kind === 'flume'` for those.
 - The log flume and the park railway are entries of `COASTERS` too (`kind: 'flume'` / `'train'`), built,
   saved and shared like coasters: `o.kind` is `'coaster'` for all of them. Use `isCoaster(ctype)`
   wherever only real coasters should count (coaster goals, coaster achievements, `att.best`).
@@ -253,6 +289,8 @@ Durable Object per room, at `wss://coastr-rooms.levisager.workers.dev` (`RELAY` 
   one tile would cost, `applyArea` does the work and records one undo step (`snapshot` / `restore`
   in `world.js`).
 - Rides, stalls and coaster stations are placed with a confirm bar on touch, directly on mouse.
+- The current goal (or the daily park's clock) is a chip under the top bar (`#goalchip`, `updateChip` in `ui.js`);
+  it shows once the tips are done, opens the goals tab, and is hidden in Toki's small box.
 - Goals, the park's map and lists, the staff and the challenges are four tabs of one panel (`HUB` in
   `ui.js`; panel types `goals`, `park`, `staff`, `tasks`). Put new park-wide screens there rather than
   adding buttons to the top bar.
@@ -324,10 +362,13 @@ Durable Object per room, at `wss://coastr-rooms.levisager.workers.dev` (`RELAY` 
   largest part of a frame.
 - Tried and dropped: keeping each ride as its own picture refreshed every few frames. Uploading the
   changed pictures cost more than drawing the rides.
-- `shots/*.png` were captured from the running game at 1280x720. `cover.gif` (the animated cover
+- `shots/*.png` were captured from the running game at 1280x720 (4.0: parks built with `buildPark` in `recpark.js`
+  on the canyon, night, city and volcano maps). `cover.gif` (the animated cover
   Toki shows in its game lists, 4:3, under 1 MB), `cover.png` (its still version, 1200x900: Toki shows
   covers at 4:3) and `banner.gif` (the 2:1 banner for Toki's home page; GIFs must stay under
-  2 MB) were captured from the menu's demo park, the banner at 20 fps. Toki's `banner_url` points at
+  2 MB) were captured from the menu's demo park, the banner at 20 fps (for 4.0 with time driven by
+  hand: a fake `requestAnimationFrame` and `performance.now` put in before the game loads, the camera held still,
+  the logo laid over the page, then `ffmpeg` `palettegen`/`paletteuse` with bayer dither and about 112 colours). Toki's `banner_url` points at
   `https://coastr.playtoki.app/banner.gif`, so keep the file in `game/`.
 
 **Scope**

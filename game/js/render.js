@@ -1,5 +1,5 @@
 // Isometric renderer: backdrop, terrain, paths, scenery, rides, coasters, guests, light and overlays.
-import { N, DX, DY, RIDES, SCN, SCENERY, COASTERS, isPlat } from './data.js';
+import { N, DX, DY, RIDES, SCN, SCENERY, COASTERS, isPlat, wetRide } from './data.js';
 import { S, idx, inB, accessTiles, walkH } from './world.js';
 import { posAt, trainDist, STATION_HEAD, CAR_LEN, endState, bankAt, corkAngle } from './coaster.js';
 import { guestPos, queueLine } from './guests.js';
@@ -131,19 +131,41 @@ const THEMES = {
   desert: {
     ground: '#e6c483', hi: '#f7e6ba', sideL: '#cf8e5a', sideR: '#ae6c41', lip: '#d1a765', shore: '#c9d6a0', water: '#3fc6c4', deep: '#27aeb3',
     foam: 'rgba(255,255,255,0.7)', far: ['#e9cc90', '#f5e3b8'], mark: 'rgba(176,128,70,0.3)', sea: false,
-    path: '#d99f76', pathEdge: '#a8704b', tuft: '#c9a45f', dots: ['#b98d57', '#f3d9a4', '#a3b86c'],
+    path: '#d99f76', pathEdge: '#a8704b', tuft: '#c9a45f', dots: ['#b98d57', '#f3d9a4', '#a3b86c'], ripple: true,
   },
   snow: {
     ground: '#e8f0f9', hi: '#ffffff', sideL: '#a3b4c9', sideR: '#8598b0', lip: '#cfdceb', shore: '#d5e6f4', water: '#8fd3f2', deep: '#6dbde6',
     foam: 'rgba(255,255,255,0.9)', far: ['#6eb4e0', '#b6e0f5'], mark: 'rgba(255,255,255,0.7)', sea: true,
-    path: '#cdbb9c', pathEdge: '#9c8a6b', tuft: '#c9d8e8', dots: ['#ffffff', '#d6e6f5', '#ffffff'],
+    path: '#cdbb9c', pathEdge: '#9c8a6b', tuft: '#c9d8e8', dots: ['#ffffff', '#d6e6f5', '#ffffff'], ripple: true,
+  },
+  // version 4: the Midnight Fair (a bluish moonlit meadow), Red Canyon, Volcano Isle (black cliffs and beaches) and Rooftop City
+  dusk: {
+    ground: '#5f9e6b', hi: '#93c99a', sideL: '#8c7a62', sideR: '#6e5e4a', lip: '#4f8a5c', shore: '#cfc39c', water: '#4a8fd0', deep: '#3a78bb',
+    foam: 'rgba(220,235,255,0.7)', far: ['#2b4f86', '#4d78b0'], mark: 'rgba(220,235,255,0.35)', sea: true,
+    path: '#e2d5b4', pathEdge: '#ae9d78', tuft: '#4c8a57', dots: ['#fff6c8', '#c9b8ff', '#9be7ff'],
+  },
+  canyon: {
+    ground: '#dc8f5a', hi: '#f4c08f', sideL: '#c0603f', sideR: '#97452d', lip: '#c97a48', shore: '#d8c08e', water: '#3fb6c9', deep: '#2a98b2',
+    foam: 'rgba(255,255,255,0.7)', far: ['#e7a877', '#f5d2a6'], mark: 'rgba(160,80,40,0.28)', sea: false,
+    path: '#f3dcb5', pathEdge: '#c79c6c', tuft: '#b8693c', dots: ['#a3b86c', '#f3d9a4', '#c95d3c'], ripple: true,
+  },
+  volcano: {
+    ground: '#62ad52', hi: '#a5db8b', sideL: '#5a5363', sideR: '#423c4b', lip: '#4e9142', shore: '#5d5866', water: '#2ec4d2', deep: '#1aa2c2',
+    foam: 'rgba(255,255,255,0.8)', far: ['#1487bb', '#4fd0e2'], mark: 'rgba(255,255,255,0.45)', sea: true,
+    path: '#e6d8bd', pathEdge: '#b7a37f', tuft: '#3f9338', dots: ['#ff70a6', '#ffd23f', '#ffffff'], peak: '#6d6577',
+  },
+  city: {
+    ground: '#aeb6c2', hi: '#dde2ea', sideL: '#c98a6c', sideR: '#a1654e', lip: '#959eac', shore: '#a3abb8', water: '#3a8fc8', deep: '#2b76ae',
+    foam: 'rgba(255,255,255,0.7)', far: ['#3f78b0', '#7db0de'], mark: 'rgba(255,255,255,0.4)', sea: true,
+    path: '#f1e9d6', pathEdge: '#bfb39a', tuft: '#8f99a8', dots: ['#ffffff', '#c9d1de', '#ffd23f'], ripple: true, windows: true,
   },
 };
 for (const k in THEMES) {
   const T = THEMES[k];
   T.pal = [];
   for (let l = 0; l < 7; l++) {
-    const base = mix(T.ground, T.hi, (l / 6) * 0.85);
+    // (peak: high ground turns to that colour instead of getting lighter, like the bare rock of a volcano)
+    const base = T.peak && l >= 3 ? mix(mix(T.ground, T.hi, 0.2), T.peak, Math.min(1, (l - 2) / 3)) : mix(T.ground, T.hi, (l / 6) * 0.85);
     T.pal.push([base, shade(base, -0.035), shade(base, -0.06), shade(base, 0.05)]);
   }
   T.pathB = shade(T.path, -0.04); T.lipR = shade(T.lip, -0.08); T.stairL = shade(T.path, -0.1); T.stairR = shade(T.path, -0.18);
@@ -608,7 +630,9 @@ export function render(ctx, time, ui) {
           riders: engine ? 0 : Math.max(0, Math.min(2, riders)), first: j === 0, last: j === T.cars - 1, n: T.cars, j, time, v: moving ? v : 0,
           fun: moving && v > 9 && !isPlat(p) && !p.chain ? 1 : 0,
           // a boat throws up spray while it is still fast on level water
-          wet: T.kind === 'flume' && moving && v > 5.5 && !p.chain && p.h0 === p.h1 ? Math.min(1, (v - 5.5) / 4) : 0,
+          wet: wetRide(c.ctype) && moving && v > 5.5 && !p.chain && p.h0 === p.h1 ? Math.min(1, (v - 5.5) / 4) : 0,
+          // a spinning car turns as it goes, more on the way down; it stands still in the station
+          spin: T.spin ? dist * 0.45 + Math.sin(dist * 0.11 + j * 1.3) * 1.6 + j * 1.9 : 0,
         };
         if (!engine) riders -= 2;
         // the on-ride camera flashes as the middle of the train goes by
@@ -641,7 +665,7 @@ export function render(ctx, time, ui) {
       if (!STILL[sc]) drawScenery(ctx, sc, sx, sy + HH, time, hash(x, y));
       else if (stamp) stampScenery(ctx, sc, sx, sy + HH, hash(x, y), dark > 0.3, nb);
       else drawScenery(ctx, sc, sx, sy + HH, time, stampHash(hash(x, y)), nb); // the same look as its picture
-      if (dark > 0.05 && (sc === SCN.lamp || sc === SCN.torch || sc === SCN.lantern)) lights.push(sx, sy + HH - 30, sc === SCN.lamp ? 78 : sc === SCN.lantern ? 64 : 58 + Math.sin(time * 9 + x) * 5, 0);
+      if (dark > 0.05 && (sc === SCN.lamp || sc === SCN.torch || sc === SCN.lantern || sc === SCN.neon)) lights.push(sx, sy + HH - 30, sc === SCN.lamp ? 78 : sc === SCN.lantern || sc === SCN.neon ? 64 : 58 + Math.sin(time * 9 + x) * 5, 0);
     }
     let roofs = null;
     if (S.trk.has(i)) {
@@ -763,9 +787,10 @@ export function render(ctx, time, ui) {
 // Scenery that does not move (apart from a gentle sway) can be stamped from a picture made once, which
 // is much cheaper than drawing its shapes again every frame. Four pictures per kind cover the size variety.
 const STILL = SCENERY.map((d) => !!d && ['oak', 'pine', 'snowpine', 'palm', 'cactus', 'bush', 'hedge', 'topiary', 'flowers', 'rock', 'bench', 'picnic', 'statue', 'snowman', 'lamp',
-  'birch', 'cherry', 'maple', 'tulips', 'planter', 'bin', 'gazebo', 'mushroom', 'lantern', 'fence'].includes(d.id));
-// lamps and lanterns get two pictures: by day, and lit at night
-const LIT = SCENERY.map((d) => !!d && (d.id === 'lamp' || d.id === 'lantern'));
+  'birch', 'cherry', 'maple', 'tulips', 'planter', 'bin', 'gazebo', 'mushroom', 'lantern', 'fence',
+  'sandstone', 'fern', 'tiki', 'lavarock', 'neon', 'tank'].includes(d.id));
+// lamps, lanterns, neon signs and glowing lava rocks get two pictures: by day, and lit at night
+const LIT = SCENERY.map((d) => !!d && ['lamp', 'lantern', 'neon', 'lavarock'].includes(d.id));
 // The pictures are made at the screen's own scale (stampScale, set once the zoom has settled), so
 // stamping is a plain copy rather than shrinking a big picture every time.
 const stamps = new Map();
@@ -806,7 +831,7 @@ function cloudShadows(ctx, time) {
     g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
   }
   const span = N * HW * 2.6;
-  ctx.globalAlpha = S.theme === 'desert' || S.theme === 'snow' ? 0.4 : 0.75;
+  ctx.globalAlpha = themeOf(S.theme).ripple ? 0.4 : 0.75;
   for (let k = 0; k < 5; k++) {
     const sp = 9 + k * 2.3, rw = 340 + k * 40;
     const x = ((k * 0.23 * span + time * sp) % span) - span / 2, y = N * HH * (0.1 + ((k * 0.37) % 1) * 1.7);
@@ -835,6 +860,17 @@ function foam(ctx, TH, x0, y0, x1, y1) {
   ctx.strokeStyle = TH.foam; ctx.lineWidth = 2.2; ctx.lineCap = 'butt';
   ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
 }
+// Rooftop City: the walls of the houses get two windows per tile and level (left face: k = 1, right: k = -1).
+function windows(ctx, x0, y0, k, dh) {
+  ctx.beginPath();
+  for (let z = 0; z + ZH <= dh + 0.5; z += ZH) {
+    for (const f of [0.18, 0.6]) {
+      const x = x0 + f * HW, y = y0 + f * HH * k + z + ZH * 0.28, w = HW * 0.24, h = ZH * 0.46;
+      ctx.moveTo(x, y); ctx.lineTo(x + w, y + w * (HH / HW) * k); ctx.lineTo(x + w, y + w * (HH / HW) * k + h); ctx.lineTo(x, y + h); ctx.closePath();
+    }
+  }
+  ctx.fillStyle = 'rgba(60,80,120,0.55)'; ctx.fill();
+}
 function drawTile(ctx, TH, x, y, i, he, sx, sy, time, detail) {
   const water = S.water[i], path = S.path[i];
   // side faces
@@ -851,6 +887,7 @@ function drawTile(ctx, TH, x, y, i, he, sx, sy, time, detail) {
       ctx.beginPath(); ctx.moveTo(sx - HW, sy + HH + dh * 0.5); ctx.lineTo(sx, sy + HH * 2 + dh * 0.5); ctx.lineTo(sx, sy + HH * 2 + dh); ctx.lineTo(sx - HW, sy + HH + dh); ctx.closePath();
       seal(ctx, low(TH.sideL));
     }
+    if (TH.windows && detail && !edgeL && dh >= ZH) windows(ctx, sx - HW, sy + HH, 1, dh);
     if (path && !edgeL && S.path[i + N] && he - hl <= 1.1) stairs(ctx, sx - HW, sy + HH, sx, sy + HH * 2, dh, TH.stairL);
     else if (!water && detail) { ctx.beginPath(); ctx.moveTo(sx - HW, sy + HH); ctx.lineTo(sx, sy + HH * 2); ctx.lineTo(sx, sy + HH * 2 + 2.5); ctx.lineTo(sx - HW, sy + HH + 2.5); ctx.closePath(); seal(ctx, TH.lip); }
     if (edgeL && TH.sea) foam(ctx, TH, sx - HW, sy + HH + dh, sx, sy + HH * 2 + dh);
@@ -865,6 +902,7 @@ function drawTile(ctx, TH, x, y, i, he, sx, sy, time, detail) {
       ctx.beginPath(); ctx.moveTo(sx, sy + HH * 2 + dh * 0.5); ctx.lineTo(sx + HW, sy + HH + dh * 0.5); ctx.lineTo(sx + HW, sy + HH + dh); ctx.lineTo(sx, sy + HH * 2 + dh); ctx.closePath();
       seal(ctx, low(TH.sideR));
     }
+    if (TH.windows && detail && !edgeR && dh >= ZH) windows(ctx, sx, sy + HH * 2, -1, dh);
     if (path && !edgeR && S.path[i + 1] && he - hr <= 1.1) stairs(ctx, sx, sy + HH * 2, sx + HW, sy + HH, dh, TH.stairR);
     else if (!water && detail) { ctx.beginPath(); ctx.moveTo(sx, sy + HH * 2); ctx.lineTo(sx + HW, sy + HH); ctx.lineTo(sx + HW, sy + HH + 2.5); ctx.lineTo(sx, sy + HH * 2 + 2.5); ctx.closePath(); seal(ctx, TH.lipR); }
     if (edgeR && TH.sea) foam(ctx, TH, sx, sy + HH * 2 + dh, sx + HW, sy + HH + dh);
@@ -925,7 +963,7 @@ function drawTile(ctx, TH, x, y, i, he, sx, sy, time, detail) {
         // a tuft of grass, a ripple in the sand or a drift of snow
         ctx.strokeStyle = TH.tuft; ctx.lineWidth = 1.4; ctx.lineCap = 'round';
         ctx.beginPath();
-        if (S.theme === 'desert' || S.theme === 'snow') { ctx.moveTo(sx + dx - 7, sy + dy); ctx.quadraticCurveTo(sx + dx, sy + dy - 3, sx + dx + 7, sy + dy); }
+        if (TH.ripple) { ctx.moveTo(sx + dx - 7, sy + dy); ctx.quadraticCurveTo(sx + dx, sy + dy - 3, sx + dx + 7, sy + dy); }
         else { ctx.moveTo(sx + dx - 3, sy + dy); ctx.lineTo(sx + dx - 4, sy + dy - 4); ctx.moveTo(sx + dx, sy + dy); ctx.lineTo(sx + dx, sy + dy - 5); ctx.moveTo(sx + dx + 3, sy + dy); ctx.lineTo(sx + dx + 4.5, sy + dy - 4); }
         ctx.stroke();
       } else {
