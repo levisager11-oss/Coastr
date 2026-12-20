@@ -20,7 +20,7 @@ const RX = 45.25, RY = 22.63; // screen radii of a circle on the ground with a r
 export const RIDE_TOP = {
   carousel: 4.3, castle: 2.6, teacups: 2.2, ferris: 6.9, swing: 5.2, pirate: 4.8, bumper: 3.1, haunted: 5.7, drop: 10.4,
   slide: 6.8, maze: 2.2, tower: 10.2, octopus: 3.6, tumbler: 4.6, slingshot: 10.6,
-  planes: 4.0, minigolf: 3.8, funhouse: 6.1, cinema: 4.9, pendulum: 7.0,
+  planes: 4.0, minigolf: 3.8, funhouse: 6.1, cinema: 4.9, pendulum: 7.0, darkride: 4.9, starwheel: 5.6, loopring: 6.4,
 };
 
 // ---------- drawing helpers ----------
@@ -1699,10 +1699,167 @@ function pendulum(ctx, o) {
   dot(ctx, bk, 3, on ? '#ffb0a0' : '#f78c1f'); ring(ctx, bk, 3, INK, 1);
 }
 
+// ---------- version 4 ----------
+// Star Voyage, a dark ride: little rocket cars come out of one door, run round the front of the pad and
+// go in at the other. Inside it is dark; outside a dome full of stars with a rocket on top.
+const DR_WAY = (() => {
+  // the cars' way in front of the building, from one door to the other: [p, q] points and the distance to each
+  const pts = [[-0.8, 0.05]];
+  const arc = (cp, cq, a0, a1) => { for (let k = 1; k <= 5; k++) { const a = a0 + ((a1 - a0) * k) / 5; pts.push([cp + Math.cos(a) * 0.22, cq + Math.sin(a) * 0.22]); } };
+  pts.push([-0.8, 0.42]); arc(-0.58, 0.42, PI, PI / 2); pts.push([0.58, 0.64]); arc(0.58, 0.42, PI / 2, 0); pts.push([0.8, 0.05]);
+  const d = [0];
+  for (let i = 1; i < pts.length; i++) d.push(d[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  return { pts, d, L: d[d.length - 1] };
+})();
+function darkride(ctx, o) {
+  const nr = count(o), on = night > 0.3;
+  slab(ctx, o, '#e9e4f2');
+  const ax = o.w >= o.h ? 1 : 0, ay = 1 - ax;
+  const P = (p, q, z) => pt(ax * p + ay * q, ay * p + ax * q, z);
+  const bx = (p0, q0, p1, q1, z0, z1, c0, c1, c2) => (ax ? box(ctx, p0, q0, p1, q1, z0, z1, c0, c1, c2) : box(ctx, q0, p0, q1, p1, z0, z1, c0, c1, c2));
+  const face = (pts, fill, stroke) => poly(ctx, pts.map(([p, q, z]) => P(p, q, z)), fill, stroke);
+  bx(-1.36, -0.9, 1.36, 0.06, 0.18, 2.0, '#4b3f82', '#3e336d', '#2d2652');
+  // a band of stars along the top of the walls
+  bx(-1.42, -0.96, 1.42, 0.12, 1.88, 2.08, '#352b5e', '#ffd23f', '#e0b520');
+  for (let k = 0; k < 7; k++) bulb(ctx, P(-1.2 + k * 0.4, 0.12, 1.98), k);
+  // the two doors, with a lit frame
+  for (const dp of [-0.8, 0.8]) {
+    face([[dp - 0.24, 0.06, 0.18], [dp - 0.24, 0.06, 0.95], [dp, 0.06, 1.24], [dp + 0.24, 0.06, 0.95], [dp + 0.24, 0.06, 0.18]], on ? '#ffb84a' : '#ffd23f', INK);
+    face([[dp - 0.18, 0.06, 0.18], [dp - 0.18, 0.06, 0.92], [dp, 0.06, 1.14], [dp + 0.18, 0.06, 0.92], [dp + 0.18, 0.06, 0.18]], '#120c24');
+  }
+  // the sign between them: a planet with a ring on a dark board
+  face([[-0.48, 0.06, 0.62], [0.48, 0.06, 0.62], [0.48, 0.06, 1.62], [-0.48, 0.06, 1.62]], '#1f1838', INK);
+  const pc = P(0, 0.06, 1.12);
+  if (on) glow(ctx, pc, 18, '#9b5de5', 0.3);
+  dot(ctx, pc, 7.4, on ? '#c9a2ff' : '#9b5de5'); ring(ctx, pc, 7.4, INK, 1);
+  ctx.strokeStyle = on ? '#ffe9a0' : '#ffd23f'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.ellipse(pc[0], pc[1], 12, 3.6, -0.3, 0, TAU); ctx.stroke();
+  for (const [sp, sz] of [[-0.36, 1.45], [0.34, 1.5], [-0.3, 0.78], [0.38, 0.8]]) star(ctx, P(sp, 0.06, sz), 2.6, '#fff6c8');
+  // the dome on the roof, with stars and a rocket on top
+  const dc = P(0.25, -0.42, 2.0), rx = 0.62 * RX, ry = 0.62 * RY, hz = rx * 0.82;
+  ctx.beginPath(); ctx.ellipse(dc[0], dc[1], rx, ry, 0, 0, PI); ctx.ellipse(dc[0], dc[1], rx, hz, 0, PI, TAU); ctx.closePath();
+  ctx.fillStyle = '#5a4ab8'; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 1; ctx.stroke();
+  ctx.fillStyle = '#7b69d8'; ctx.beginPath(); ctx.ellipse(dc[0] - rx * 0.28, dc[1] - hz * 0.45, rx * 0.52, hz * 0.42, -0.3, 0, TAU); ctx.fill();
+  for (let k = 0; k < 9; k++) {
+    const sx = dc[0] + Math.cos(k * 2.4) * rx * 0.7 * ((k % 3) / 3 + 0.4), sy = dc[1] - hz * (0.15 + ((k * 0.37) % 0.7));
+    if (on) dot(ctx, [sx, sy], 1.6, '#fff6c8'); else dot(ctx, [sx, sy], 1.1, '#e6e0ff');
+  }
+  const rt = [dc[0], dc[1] - hz];
+  ctx.fillStyle = '#f4f6fa'; ctx.beginPath(); ctx.roundRect(rt[0] - 3, rt[1] - 17, 6, 15, 2.4); ctx.fill(); ctx.stroke();
+  tri(ctx, rt[0] - 3 - ox, rt[1] - 17 - oy, rt[0] + 3 - ox, rt[1] - 17 - oy, rt[0] - ox, rt[1] - 24 - oy, '#ef476f');
+  tri(ctx, rt[0] - 3 - ox, rt[1] - 7 - oy, rt[0] - 7 - ox, rt[1] - 1 - oy, rt[0] - 3 - ox, rt[1] - 3 - oy, '#ef476f');
+  tri(ctx, rt[0] + 3 - ox, rt[1] - 7 - oy, rt[0] + 7 - ox, rt[1] - 1 - oy, rt[0] + 3 - ox, rt[1] - 3 - oy, '#ef476f');
+  dot(ctx, [rt[0], rt[1] - 12], 1.6, '#3b8ed0');
+  // the way in front, and the cars on it while the ride runs
+  const W = DR_WAY;
+  ctx.beginPath();
+  W.pts.forEach(([p, q], i) => { const c = P(p, q, 0.2); if (i) ctx.lineTo(c[0], c[1]); else ctx.moveTo(c[0], c[1]); });
+  ctx.lineJoin = 'round'; ctx.strokeStyle = '#2b2d42'; ctx.lineWidth = 4.4; ctx.stroke();
+  ctx.strokeStyle = '#9aa5b8'; ctx.lineWidth = 1.4; ctx.stroke(); ctx.lineJoin = 'miter';
+  if (o.st === 'run' || o.st === 'load') {
+    const go = o.st === 'run' ? (o.runT || 0) * 0.42 : 0;
+    for (let k = 0; k < 3; k++) {
+      const sd = ((go + k * 0.55) % (W.L + 1.1)) - 0.3;
+      if (sd < 0.02 || sd > W.L - 0.02) continue;
+      let i = 1;
+      while (i < W.d.length - 1 && W.d[i] < sd) i++;
+      const f = (sd - W.d[i - 1]) / (W.d[i] - W.d[i - 1] || 1), a = W.pts[i - 1], b = W.pts[i];
+      const c = P(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, 0.3);
+      ctx.fillStyle = TOY[(k * 2 + 1) % 6]; ctx.beginPath(); ctx.roundRect(c[0] - 7, c[1] - 6, 14, 8, 3.4); ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = '#f4f6fa'; ctx.beginPath(); ctx.roundRect(c[0] - 4.6, c[1] - 5, 9.2, 2.2, 1); ctx.fill();
+      if (nr > k * 4) { head(ctx, [c[0] - 2.8, c[1] - 7.6], k * 2, 2.3); head(ctx, [c[0] + 2.8, c[1] - 7.6], k * 2 + 1, 2.3); }
+      if (on) glow(ctx, [c[0], c[1] - 2], 9, '#9be7ff', 0.25);
+    }
+  }
+}
+
+// Star Wheel: a wheel of gondolas turns flat, then rises on its arm until it stands nearly upright.
+function starwheel(ctx, o) {
+  const a = o.anim || 0, nr = count(o), on = night > 0.3;
+  slab(ctx, o);
+  let up = 0;
+  if (o.st === 'run') { const x = Math.min(1, (o.runT || 0) / RIDES.starwheel.dur); up = smooth((x - 0.14) / 0.24) * (1 - smooth((x - 0.72) / 0.2)); }
+  const tilt = 1.22 * up, R = 1.12, zc = 1.3 + up * 1.15, rot = a * 1.7;
+  const cs = Math.cos(tilt), sn = Math.sin(tilt);
+  const W = (ang, r = R) => { const v = Math.sin(ang) * r; return pt(Math.cos(ang) * r, v * cs - 0.06 * up, zc - v * sn * K); };
+  const depth = (ang) => Math.cos(ang) + Math.sin(ang) * cs; // towards the viewer (u + v)
+  // the base and the arm that lifts the wheel
+  box(ctx, -0.42, -1.3, 0.42, -0.7, 0.18, 0.7, '#8a99b0', '#5b6577', '#4b5464');
+  const hub = pt(0, -0.06 * up, zc), foot = pt(0, -1.0, 0.7);
+  beam(ctx, foot, [hub[0], hub[1] + 4], '#ef476f', 6);
+  beam(ctx, pt(-0.3, -1.0, 0.7), pt(-0.1, -0.5, zc * 0.6), '#c9d1de', 2.4);
+  const N10 = 10, gond = [];
+  for (let k = 0; k < N10; k++) { const ang = rot + (k * TAU) / N10; gond.push({ ang, d: depth(ang), k }); }
+  gond.sort((p, q) => p.d - q.d);
+  const drawG = (g) => {
+    const c = W(g.ang, R * 1.02);
+    ctx.fillStyle = TOY[g.k % 6]; ctx.beginPath(); ctx.roundRect(c[0] - 5.6, c[1] - 7, 11.2, 9, 3); ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fillRect(c[0] - 3.6, c[1] - 5.4, 2, 5);
+    if (nr > g.k) head(ctx, [c[0] + 0.6, c[1] - 8.2], g.k, 2.4);
+  };
+  for (const g of gond) if (g.d < 0) drawG(g);
+  // spokes and the rim
+  ctx.beginPath();
+  for (let k = 0; k < N10; k++) { const c = W(rot + (k * TAU) / N10); ctx.moveTo(hub[0], hub[1]); ctx.lineTo(c[0], c[1]); }
+  ctx.strokeStyle = '#c9d1de'; ctx.lineWidth = 1.4; ctx.stroke();
+  ctx.beginPath();
+  for (let k = 0; k <= 32; k++) { const c = W((k * TAU) / 32); if (k) ctx.lineTo(c[0], c[1]); else ctx.moveTo(c[0], c[1]); }
+  ctx.strokeStyle = INK2; ctx.lineWidth = 4.6; ctx.stroke(); ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 2.8; ctx.stroke();
+  for (let k = 0; k < 16; k++) bulb(ctx, W(rot * 0.5 + (k * TAU) / 16), k);
+  lamps(ctx);
+  // the hub: a star
+  if (on) glow(ctx, hub, 14, '#ffd23f', 0.3);
+  star(ctx, hub, 8, '#ffd23f');
+  dot(ctx, hub, 2.4, '#ef476f');
+  for (const g of gond) if (g.d >= 0) drawG(g);
+}
+
+// Loop Ring: a little train rocks to and fro at the bottom of an upright ring of track, higher each
+// time, then goes right round it a few times.
+function loopring(ctx, o) {
+  const nr = count(o), on = night > 0.3;
+  slab(ctx, o);
+  const ax = o.w >= o.h ? 1 : 0, ay = 1 - ax;
+  const P = (p, q, z) => pt(ax * p + ay * q, ay * p + ax * q, z);
+  const bx = (p0, q0, p1, q1, z0, z1, c0, c1, c2) => (ax ? box(ctx, p0, q0, p1, q1, z0, z1, c0, c1, c2) : box(ctx, q0, p0, q1, p1, z0, z1, c0, c1, c2));
+  const R = 1.22, zc = 0.5 + R * K;
+  let th = -PI / 2;
+  if (o.st === 'run') {
+    const tau = o.runT || 0, x = Math.min(1, tau / RIDES.loopring.dur);
+    const rock = Math.sin(tau * 2.4) * (1.25 * smooth(x / 0.22) * (1 - smooth((x - 0.24) / 0.08)) + 0.9 * smooth((x - 0.82) / 0.06) * (1 - smooth((x - 0.92) / 0.08)));
+    th = -PI / 2 + rock + TAU * 3 * smooth((x - 0.26) / 0.54);
+  }
+  const at = (t) => P(R * Math.cos(t), 0, zc + R * K * Math.sin(t));
+  // the back legs, the platform and the ring
+  beam(ctx, P(-0.5, -0.4, 0.18), P(0, -0.04, zc), '#3b8ed0', 4);
+  beam(ctx, P(0.5, -0.4, 0.18), P(0, -0.04, zc), '#2a6ea8', 4);
+  bx(-0.5, -0.3, 0.5, 0.3, 0.18, 0.42, '#8a99b0', '#5b6577', '#4b5464');
+  const c = P(0, 0, zc);
+  hoop(ctx, c, R, ay);
+  ctx.strokeStyle = INK2; ctx.lineWidth = 7; ctx.stroke();
+  ctx.strokeStyle = '#dfe7f1'; ctx.lineWidth = 4.6; ctx.stroke();
+  ctx.setLineDash([6, 10]); ctx.strokeStyle = '#ef476f'; ctx.lineWidth = 2; ctx.stroke(); ctx.setLineDash([]);
+  for (let k = 0; k < 14; k++) bulb(ctx, at((k * TAU) / 14 + 0.1), k);
+  lamps(ctx);
+  if (on) glow(ctx, c, 12, '#ffd23f', 0.25);
+  dot(ctx, c, 4.6, '#4b5464'); ring(ctx, c, 4.6, INK, 1);
+  // the train: four cars, riders' heads towards the middle of the ring
+  for (let k = 0; k < 4; k++) {
+    const t = th + (k - 1.5) * 0.24, p = at(t), cx = c[0] - p[0], cy = c[1] - p[1], l = Math.hypot(cx, cy) || 1;
+    ctx.fillStyle = k % 2 ? '#ffd23f' : '#ef476f';
+    ctx.beginPath(); ctx.arc(p[0], p[1], 5.2, 0, TAU); ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 1; ctx.stroke();
+    if (nr > k * 2) head(ctx, [p[0] + (cx / l) * 5.4, p[1] + (cy / l) * 5.4], k, 2.3);
+  }
+  // the front legs
+  beam(ctx, P(-0.5, 0.4, 0.18), P(0, 0.04, zc), '#3b8ed0', 4);
+  beam(ctx, P(0.5, 0.4, 0.18), P(0, 0.04, zc), '#5aa7e6', 4);
+  dot(ctx, P(-0.5, 0.4, 0.18), 2.6, '#4b5464'); dot(ctx, P(0.5, 0.4, 0.18), 2.6, '#4b5464');
+}
+
 const LIMB_LIT = '#a36ae8', LIMB_DIM = '#8a50d0';
 const RIDE_DRAW = {
   carousel, teacups, castle, ferris, swing, pirate, bumper, haunted, drop, slide, maze, tower: lookout, octopus, tumbler, slingshot,
-  planes, minigolf, funhouse, cinema, pendulum,
+  planes, minigolf, funhouse, cinema, pendulum, darkride, starwheel, loopring,
 };
 export function drawRide(ctx, o, t) {
   T = t || 0;
@@ -2405,6 +2562,115 @@ export function drawScenery(ctx, code, cx, cy, t, hsh, nb) {
       }
       break;
     }
+    case 'sandstone': {
+      // a pillar of red sandstone in bands, a little narrower at the top, with a flat cap
+      const s = 0.85 + hsh * 0.35, H = 30 * s;
+      sh(ctx, 12, 3);
+      const band = (y0, y1, w0, w1, lit, dark) => {
+        ctx.fillStyle = lit; ctx.beginPath(); ctx.moveTo(cx - w0, cy + y0); ctx.lineTo(cx - w1, cy + y1); ctx.lineTo(cx + 1, cy + y1 + 1.6); ctx.lineTo(cx + 1, cy + y0 + 2.4); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = dark; ctx.beginPath(); ctx.moveTo(cx + 1, cy + y0 + 2.4); ctx.lineTo(cx + 1, cy + y1 + 1.6); ctx.lineTo(cx + w1, cy + y1); ctx.lineTo(cx + w0, cy + y0); ctx.closePath(); ctx.fill();
+      };
+      band(0, -H * 0.35, 11, 9.4, '#d9774c', '#a9512f');
+      band(-H * 0.35, -H * 0.62, 9.4, 7.6, '#e89463', '#b9603b');
+      band(-H * 0.62, -H, 7.6, 6.8, '#d06c43', '#9c4a2b');
+      ctx.fillStyle = '#f3b184'; ctx.beginPath(); ctx.ellipse(cx, cy - H, 7.6, 3.2, 0, 0, 6.3); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(cx - 11, cy); ctx.lineTo(cx - 6.8, cy - H); ctx.moveTo(cx + 11, cy); ctx.lineTo(cx + 6.8, cy - H); ctx.stroke();
+      ctx.strokeStyle = 'rgba(120,50,30,0.35)'; ctx.beginPath(); ctx.moveTo(cx - 9.4, cy - H * 0.35); ctx.lineTo(cx + 9.4, cy - H * 0.35); ctx.moveTo(cx - 7.6, cy - H * 0.62); ctx.lineTo(cx + 7.6, cy - H * 0.62); ctx.stroke();
+      blob(ctx, 9, 3, 3.4, '#c9683f'); blob(ctx, -12, 3.6, 2.4, '#e28c5c');
+      break;
+    }
+    case 'fern': {
+      sh(ctx, 10, 2);
+      const w = sway * 0.6;
+      for (let k = 0; k < 9; k++) {
+        const an = (k / 9) * TAU + hsh * 3, back = Math.sin(an) < 0;
+        if (back) frond(ctx, cx + w * 0.3, cy - 4, an, 13 + (k % 3) * 2, '#237a3f');
+      }
+      for (let k = 0; k < 9; k++) {
+        const an = (k / 9) * TAU + hsh * 3;
+        if (Math.sin(an) >= 0) frond(ctx, cx + w * 0.3, cy - 4, an, 14 + (k % 3) * 2, k % 2 ? '#3aa95a' : '#4fc06c');
+      }
+      ctx.strokeStyle = '#2f8a48'; ctx.lineWidth = 1.4; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(cx - 1, cy - 2); ctx.quadraticCurveTo(cx - 3 + w, cy - 14, cx - 1 + w, cy - 19); ctx.moveTo(cx + 1, cy - 2); ctx.quadraticCurveTo(cx + 5 + w, cy - 12, cx + 4 + w, cy - 17); ctx.stroke();
+      ctx.lineWidth = 1;
+      break;
+    }
+    case 'tiki': {
+      // a carved wooden figure: three faces on top of each other, the top one with a crest of leaves
+      sh(ctx, 9, 2);
+      const face = (y, h, col, dark, k) => {
+        ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect(cx - 6.4, cy + y - h, 12.8, h, 2); ctx.fill();
+        ctx.fillStyle = dark; ctx.fillRect(cx + 1.6, cy + y - h, 4.8, h);
+        ctx.strokeStyle = INK; ctx.lineWidth = 1; ctx.beginPath(); ctx.roundRect(cx - 6.4, cy + y - h, 12.8, h, 2); ctx.stroke();
+        // eyes, a nose and a wide mouth
+        ctx.fillStyle = '#fff1cf'; ctx.beginPath(); ctx.ellipse(cx - 3, cy + y - h * 0.68, 1.9, 1.5, 0, 0, 6.3); ctx.ellipse(cx + 2.6, cy + y - h * 0.68, 1.9, 1.5, 0, 0, 6.3); ctx.fill();
+        ctx.fillStyle = '#2b2140'; ctx.beginPath(); ctx.arc(cx - 3, cy + y - h * 0.68, 0.9, 0, 6.3); ctx.arc(cx + 2.6, cy + y - h * 0.68, 0.9, 0, 6.3); ctx.fill();
+        ctx.fillStyle = dark; ctx.fillRect(cx - 1, cy + y - h * 0.6, 2, h * 0.24);
+        ctx.fillStyle = k ? '#ef476f' : '#2b2140'; ctx.beginPath(); ctx.roundRect(cx - 4, cy + y - h * 0.3, 8, 2.6, 1.2); ctx.fill();
+        if (!k) { ctx.fillStyle = '#fff1cf'; ctx.fillRect(cx - 3, cy + y - h * 0.3 + 0.4, 6, 0.9); }
+      };
+      face(0, 12, '#a8713f', '#8a5a35', 0);
+      face(-12, 11, '#c08550', '#9c6a3c', 1);
+      face(-23, 11, '#a8713f', '#8a5a35', 0);
+      for (let k = 0; k < 5; k++) frond(ctx, cx, cy - 34, PI + (k / 4) * PI, 9 + (k % 2) * 2, k % 2 ? '#2fae5c' : '#3cc06c');
+      break;
+    }
+    case 'lavarock': {
+      // a lump of black lava rock with glowing cracks (brighter at night)
+      sh(ctx, 13, 3);
+      ctx.fillStyle = '#4a4553';
+      ctx.beginPath(); ctx.moveTo(cx - 13, cy + 2); ctx.lineTo(cx - 9, cy - 9); ctx.lineTo(cx - 1, cy - 5); ctx.lineTo(cx, cy + 5); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#353140';
+      ctx.beginPath(); ctx.moveTo(cx - 1, cy - 5); ctx.lineTo(cx + 9, cy - 10); ctx.lineTo(cx + 13, cy + 1); ctx.lineTo(cx + 7, cy + 5.4); ctx.lineTo(cx, cy + 5); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#625b6d';
+      ctx.beginPath(); ctx.moveTo(cx - 9, cy - 9); ctx.lineTo(cx + 1, cy - 15); ctx.lineTo(cx + 9, cy - 10); ctx.lineTo(cx - 1, cy - 5); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(cx - 13, cy + 2); ctx.lineTo(cx - 9, cy - 9); ctx.lineTo(cx + 1, cy - 15); ctx.lineTo(cx + 9, cy - 10); ctx.lineTo(cx + 13, cy + 1);
+      ctx.lineTo(cx + 7, cy + 5.4); ctx.lineTo(cx, cy + 5); ctx.closePath(); ctx.stroke();
+      if (on) { ctx.fillStyle = 'rgba(255,120,40,0.18)'; ctx.beginPath(); ctx.ellipse(cx, cy - 2, 20, 10, 0, 0, 6.3); ctx.fill(); }
+      ctx.strokeStyle = on ? '#ffb347' : '#ff7a2e'; ctx.lineWidth = on ? 2 : 1.5; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(cx - 8, cy - 4); ctx.lineTo(cx - 4, cy - 1); ctx.lineTo(cx - 5, cy + 2.6);
+      ctx.moveTo(cx + 3, cy - 11); ctx.lineTo(cx + 2, cy - 7.6); ctx.lineTo(cx + 6, cy - 4); ctx.lineTo(cx + 5, cy);
+      ctx.moveTo(cx - 3, cy - 10.4); ctx.lineTo(cx - 1, cy - 8.4); ctx.stroke();
+      ctx.lineWidth = 1; ctx.strokeStyle = INK;
+      break;
+    }
+    case 'neon': {
+      // a sign on two posts with a pink star and a blue ring in glowing tubes
+      sh(ctx, 11, 2);
+      rect(ctx, -11, -24, 2.2, 24, '#3d405b'); rect(ctx, 8.8, -24, 2.2, 24, '#2e3148');
+      ctx.fillStyle = '#2b2d42'; ctx.beginPath(); ctx.roundRect(cx - 14, cy - 44, 28, 22, 3); ctx.fill(); ctx.stroke();
+      if (on) { ctx.fillStyle = 'rgba(255,112,166,0.22)'; ctx.beginPath(); ctx.arc(cx, cy - 33, 21, 0, 6.3); ctx.fill(); }
+      const flick = on ? 1 : 0.75;
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.strokeStyle = on ? '#8fe8ff' : '#58b9d8'; ctx.lineWidth = 1.8 * flick + 0.6;
+      ctx.beginPath(); ctx.arc(cx, cy - 33, 8.4, 0, 6.3); ctx.stroke();
+      ctx.strokeStyle = on ? '#ffd0e6' : '#ff70a6'; ctx.lineWidth = on ? 2.2 : 1.8;
+      ctx.beginPath();
+      for (let k = 0; k <= 10; k++) { const a = -PI / 2 + (k * PI) / 5, r = k % 2 ? 2.6 : 6; const x = cx + Math.cos(a) * r, y = cy - 33 + Math.sin(a) * r; if (k) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
+      ctx.stroke();
+      if (on) { ctx.strokeStyle = 'rgba(255,112,166,0.5)'; ctx.lineWidth = 4.4; ctx.stroke(); }
+      ctx.lineWidth = 1; ctx.strokeStyle = INK; ctx.lineJoin = 'miter';
+      break;
+    }
+    case 'tank': {
+      // a water tank of wooden staves on four legs, as on the roofs of old city houses
+      sh(ctx, 14, 3);
+      ctx.strokeStyle = '#3d405b'; ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (const [lx, ly] of [[-10, 0], [10, 0], [-4, -4], [4, 3]]) { ctx.moveTo(cx + lx, cy + ly); ctx.lineTo(cx + lx * 0.8, cy + ly - 14); }
+      ctx.moveTo(cx - 10, cy - 6); ctx.lineTo(cx + 10, cy - 8); ctx.stroke();
+      ctx.lineWidth = 1; ctx.strokeStyle = INK;
+      const r = 11, y0 = cy - 14, y1 = cy - 32;
+      ctx.fillStyle = '#a8713f'; ctx.beginPath(); ctx.ellipse(cx, y0, r, r / 2, 0, 0, PI); ctx.lineTo(cx - r, y1); ctx.ellipse(cx, y1, r, r / 2, 0, PI, 0, true); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#8a5a35'; ctx.beginPath(); ctx.ellipse(cx, y0, r, r / 2, 0, 0, PI / 2); ctx.lineTo(cx, y1 + r / 2); ctx.ellipse(cx, y1, r, r / 2, 0, PI / 2, 0, true); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#3d405b'; ctx.lineWidth = 1.3;
+      for (const y of [y0 - 4, y1 + 6]) { ctx.beginPath(); ctx.ellipse(cx, y, r + 0.3, r / 2, 0, 0, PI); ctx.stroke(); }
+      ctx.lineWidth = 1; ctx.strokeStyle = INK;
+      ctx.fillStyle = '#c98a5a'; ctx.beginPath(); ctx.moveTo(cx - r - 1, y1); ctx.ellipse(cx, y1, r + 1, (r + 1) / 2, 0, PI, 0, true); ctx.lineTo(cx, y1 - 10); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#a8713f'; ctx.beginPath(); ctx.moveTo(cx, y1 - 10); ctx.lineTo(cx + r + 1, y1); ctx.ellipse(cx, y1, r + 1, (r + 1) / 2, 0, 0, PI / 2); ctx.closePath(); ctx.fill();
+      blob(ctx, 0, y1 - cy - 10.4, 1.6, '#3d405b');
+      break;
+    }
     case 'fence': {
       // White picket fence. On its own it is a corner along the two back edges of the tile, so rows join
       // up both ways. If the caller says which neighbours are fences too (nb: 1 = towards -x, 2 = +x,
@@ -2447,7 +2713,7 @@ export function drawScenery(ctx, code, cx, cy, t, hsh, nb) {
 }
 
 // ---------- thumbnails for the build menu ----------
-const THUMB_SPIN = { swing: 0.6, octopus: 0.7, planes: 0.75, pendulum: 0.55 }; // shown a little in motion
+const THUMB_SPIN = { swing: 0.6, octopus: 0.7, planes: 0.75, pendulum: 0.55, starwheel: 0.6 }; // shown a little in motion
 export function thumbRide(ctx, type, w, h) {
   const d = RIDES[type];
   const o = { type, w: d.w, h: d.h, z: 0, anim: 0.6, spin: THUMB_SPIN[type] || 0, riders: [], st: 'idle' };
@@ -2473,6 +2739,7 @@ export function thumbStall(ctx, type, w, h) {
 const TALL = {
   oak: 1, pine: 1, palm: 1, lamp: 1, statue: 1, fountain: 1, flag: 1, topiary: 1, torch: 1, cactus: 1, snowman: 1, picnic: 1, snowpine: 1, hedge: 1,
   birch: 1, cherry: 1, maple: 1, clock: 1, mushroom: 1, lantern: 1, gazebo: 15, windmill: 18, fence: 14,
+  sandstone: 1, tiki: 1, neon: 1, tank: 1,
 };
 export function thumbScenery(ctx, code, w, h) {
   ctx.save();

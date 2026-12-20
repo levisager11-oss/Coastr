@@ -41,6 +41,7 @@ svg { display: block; }
 .btn.red { background: var(--red); color: #fff; }
 .btn.yellow { background: var(--yellow); }
 .btn.blue { background: var(--blue); color: #fff; }
+.btn.green { background: var(--green); color: #fff; }
 .btn.flat { box-shadow: none; background: #eef1f7; }
 .btn:disabled { opacity: 0.45; }
 .seg { padding: 3px; gap: 2px; }
@@ -76,6 +77,19 @@ svg { display: block; }
 }
 #tutorial .t-btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; }
 #tutorial .btn { min-height: 32px; font-size: 13px; }
+/* the current goal (or the daily park's clock), always in view once the tips are done; tap for the goals */
+#goalchip {
+  display: flex; flex-direction: column; align-items: stretch; gap: 1px; flex: none; max-width: 300px; text-align: left;
+  background: var(--card); border-radius: 12px; box-shadow: var(--shadow); padding: 6px 10px 7px; border-left: 5px solid var(--green);
+  font-size: 12.5px; color: var(--ink);
+}
+#goalchip[hidden] { display: none; }
+#goalchip b { font-size: 10.5px; color: var(--soft); text-transform: uppercase; letter-spacing: 0.03em; }
+#goalchip span { font-weight: 700; line-height: 1.25; }
+#goalchip > i { display: block; height: 5px; border-radius: 3px; background: #e3e6ef; overflow: hidden; margin-top: 4px; }
+#goalchip > i > i { display: block; height: 100%; width: 0; background: var(--green); border-radius: 3px; transition: width 0.4s; }
+#goalchip.daily { border-left-color: var(--purple); }
+#goalchip.daily > i > i { background: var(--purple); }
 #toasts { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; pointer-events: none !important; }
 .toast {
   background: var(--ink); color: #fff; border-radius: 12px; padding: 8px 12px; font-size: 13.5px; max-width: 340px;
@@ -180,6 +194,7 @@ svg { display: block; }
 .hint { font-size: 12px; color: var(--soft); font-weight: 600; margin-top: -4px; }
 .warn { font-size: 12.5px; background: #ffe3e9; color: #b5223f; border-radius: 10px; padding: 8px 10px; font-weight: 700; }
 .note { font-size: 12.5px; background: #eef7ff; color: #24597f; border-radius: 10px; padding: 8px 10px; font-weight: 600; }
+.note.tip { background: #fff8db; color: #7a5a00; margin-top: 6px; }
 .switch { min-width: 84px; height: 36px; border-radius: 10px; background: #eef1f7; color: var(--soft); padding: 0 12px; font-weight: 800; }
 .switch.on { background: var(--green); color: #063; }
 .meter { display: grid; grid-template-columns: 84px 1fr 86px; align-items: center; gap: 8px; font-size: 12.5px; }
@@ -264,6 +279,38 @@ table.fin .pos { color: #05805f; }
 .m-sc div > span svg { width: 12px; height: 12px; flex: none; }
 .m-sc.locked > i canvas { filter: grayscale(1); opacity: 0.6; }
 .m-sc.locked b { color: var(--soft); }
+/* the daily park, and the sandbox under the scenarios */
+.m-sc.m-daily { grid-template-columns: 84px minmax(0, 1fr); background: #f4eeff; box-shadow: var(--shadow), inset 0 0 0 2px var(--purple); }
+.m-sc.m-daily > i { background: var(--purple); color: #fff; }
+.m-sc.sand { grid-column: 1 / -1; }
+/* parks by players */
+.m-card.m-shared { max-width: 640px; }
+.cr-tabs { flex: none; padding: 0; }
+.cr-tabs button { background: var(--card); box-shadow: var(--shadow); min-height: 38px; }
+.cr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.cr-grid:empty { display: none; }
+.cr-item { background: var(--card); border-radius: 14px; box-shadow: var(--shadow); padding: 6px; text-align: left; display: flex; flex-direction: column; gap: 2px; min-width: 0; transition: transform 0.06s; }
+.cr-item:active { transform: translateY(2px); }
+.cr-item > i { display: block; aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; background: #dfe7f1; margin-bottom: 3px; }
+.cr-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cr-item b { font-size: 13.5px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cr-item span { font-size: 11.5px; font-weight: 600; color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* eight parks: two columns where there is room */
+@media (min-width: 760px) and (min-height: 600px) {
+  .m-card:not(.m-parks) { max-width: 700px; }
+  .m-scs { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 759px) and (min-height: 481px) {
+  .m-scs { grid-template-columns: 1fr 1fr; gap: 6px; }
+  .m-scs .m-sc { grid-template-columns: 54px minmax(0, 1fr); padding: 5px 7px 5px 5px; gap: 7px; }
+  .m-scs .m-sc > i { width: 54px; height: 36px; }
+  .m-scs .m-sc b { font-size: 13.5px; }
+  .m-scs .m-sc div > span { display: none; }
+  .m-scs .m-sc.locked div > span { display: flex; font-size: 11px; }
+  .m-scs .m-sc .stars { grid-column: 2; margin-top: -4px; }
+  .m-scs .m-sc .stars span svg { width: 12px; height: 12px; }
+  .cr-grid { grid-template-columns: 1fr 1fr; }
+}
 .m-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 .m-top .m-btn { min-width: 0; }
 .m-top .m-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -303,6 +350,9 @@ table.fin .pos { color: #05805f; }
 .m-row { display: flex; gap: 8px; }
 .m-row .btn { flex: 1; min-height: 44px; }
 .m-row .btn svg { width: 18px; height: 18px; }
+.m-four { flex-wrap: wrap; }
+.m-four .btn { flex: 1 1 calc(50% - 4px); }
+@media (min-width: 760px) and (min-height: 600px) { .m-four .btn { flex: 1 1 0; } }
 
 /* ---------- modal ---------- */
 #modal { position: fixed; inset: 0; z-index: 30; background: rgba(43, 45, 66, 0.45); display: flex; align-items: center; justify-content: center; padding: 14px; }
@@ -319,6 +369,8 @@ table.fin .pos { color: #05805f; }
 @media (max-width: 700px) {
   /* the panel is a bottom sheet here, so tips step aside while it is open */
   #hud.has-panel #tutorial { display: none; }
+  #hud.has-panel #goalchip { display: none; }
+  #goalchip { max-width: 240px; font-size: 12px; padding: 5px 9px 6px; }
   #panel { left: calc(8px + var(--sl)); right: calc(8px + var(--sr)); width: auto; top: auto; bottom: calc(var(--bh) + 8px); max-height: min(46%, calc(100% - var(--th) - var(--bh) - 24px)); }
   #builder { width: 100%; }
 }
@@ -407,6 +459,7 @@ table.fin .pos { color: #05805f; }
   #panel { top: calc(5px + var(--st)); bottom: calc(5px + var(--sb)); left: calc(5px + var(--sl)); right: calc(5px + var(--sr)); width: auto; max-height: none; z-index: 12; }
   #hud.has-panel #tutorial { display: none; }
   #tutorial { font-size: 12px; padding: 6px 9px; max-width: 100%; }
+  #goalchip { display: none; }
   /* messages come and go: they go above the tip, which shrinks and scrolls meanwhile */
   #toasts { order: -1; flex: none; }
   #toasts .toast:not(:last-child) { display: none; }

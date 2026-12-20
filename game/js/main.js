@@ -7,7 +7,8 @@ import {
   starsHTML, updateSounds, closeDialog, refreshRoom, openPanel, setPhoto,
 } from './ui.js';
 import { room, hostRoom, joinRoom, leaveRoom, netTick, shareEvents, setNetHooks, cleanCode, renameMe } from './net.js';
-import { SCENARIOS, SCENARIO_ORDER, DAY_LEN, MONTH_DAYS } from './data.js';
+import { SCENARIOS, SCENARIO_ORDER, DAY_LEN, MONTH_DAYS, ALL_STARS } from './data.js';
+import { dailyPlan, startDaily, dayNumber, DAILY_MONTHS } from './daily.js';
 import { updateFx, clearFx } from './fx.js';
 import { t, setLang, detectLang, lang, money, num } from './i18n.js';
 import { audio, setMusic, setSfx, sfx, suspend, unlock, setScene } from './audio.js';
@@ -18,7 +19,7 @@ const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
 const menuEl = document.getElementById('menu');
 const hudEl = document.getElementById('hud');
-const KEY = { settings: 'coastr.settings', progress: 'coastr.progress' };
+const KEY = { settings: 'coastr.settings', progress: 'coastr.progress', daily: 'coastr.daily' };
 // Every saved park is its own key starting with SAVE. Older versions kept one park per scenario
 // ('coastr.save.career' for the first, 'coastr.save.<scenario>', 'coastr.save.sandbox'); those keys
 // are simply parks in the list too, so nothing has to be moved.
@@ -134,7 +135,7 @@ function copyPark(key) {
   if (!d) return;
   d.name = t('park_copy_name', nameOf(d)).slice(0, 30);
   d.at = Date.now();
-  d.sentValue = 0; d.sentGuests = 0; d.sentCh = 0;
+  d.sentValue = 0; d.sentGuests = 0; d.sentCh = 0; d.sentE = 0;
   // (the menu has no toasts: the new park simply shows up at the top of the list)
   if (!store(newKey(), d)) dialog(`<p>${esc(t('save_fail'))}</p>`, [{ label: t('ok'), cls: 'yellow', value: 1 }]);
   parkCache = null;
@@ -161,9 +162,11 @@ function noteStars() {
   let changed = false;
   for (const sc of SCENARIO_ORDER) { const n = starsOf(sc); if (n !== (progress.stars[sc] || 0)) { progress.stars[sc] = n; changed = true; } }
   const total = totalStars();
-  for (const [id, need] of [['star-1', 1], ['stars-6', 6], ['stars-12', 12]]) {
+  for (const [id, need] of [['star-1', 1], ['stars-6', 6], ['stars-12', 12], ['stars-24', ALL_STARS]]) {
     if (total >= need && !progress.sent[id]) { progress.sent[id] = 1; changed = true; achievement(id); }
   }
+  // a star in every park
+  if (!progress.sent.traveller && SCENARIO_ORDER.every((sc) => starsOf(sc) > 0)) { progress.sent.traveller = 1; changed = true; achievement('traveller'); }
   if (changed) store(KEY.progress, progress);
 }
 
@@ -171,12 +174,22 @@ function noteStars() {
 function sendScores() {
   if (!playing || S.sandbox || !window.toki) return;
   try {
-    const v = parkValue();
-    if (v > (S.sentValue || 0)) { window.toki.score(v); S.sentValue = v; }
-    if (S.peakGuests > (S.sentGuests || 0)) { window.toki.score(S.peakGuests, 'guests'); S.sentGuests = S.peakGuests; }
-    const won = S.ch ? S.ch.total | 0 : 0;
-    if (won > (S.sentCh || 0)) { window.toki.score(won, 'challenges'); S.sentCh = won; }
+    // (a daily park sends its own score when it ends, and only the coaster list from here)
+    if (S.mode !== 'daily') {
+      const v = parkValue();
+      if (v > (S.sentValue || 0)) { window.toki.score(v); S.sentValue = v; }
+      if (S.peakGuests > (S.sentGuests || 0)) { window.toki.score(S.peakGuests, 'guests'); S.sentGuests = S.peakGuests; }
+      const won = S.ch ? S.ch.total | 0 : 0;
+      if (won > (S.sentCh || 0)) { window.toki.score(won, 'challenges'); S.sentCh = won; }
+    }
+    // the most exciting coaster: its excitement times 100
+    const e = Math.round((S.att ? S.att.best : 0) * 100);
+    if (e > (S.sentE || 0)) { window.toki.score(e, 'coaster'); S.sentE = e; }
   } catch (e) { /* scores are a bonus; never break the game over them */ }
+}
+/** A moment for the game's stats page on Toki (counted once per player and day). */
+function stat(name) {
+  try { if (name && window.toki && window.toki.event) window.toki.event(name); } catch (e) { /* stats are a bonus */ }
 }
 function achievement(id) {
   try { if (window.toki && window.toki.achievement) window.toki.achievement(id); } catch (e) { /* ignore */ }
@@ -236,6 +249,7 @@ function buildMenu() {
   menuSmall = view.h < 420;
   parkCache = null; // Toki may have brought back saves from the player's account since the last look
   if (menuView === 'parks') { buildParks(); return; }
+  if (menuView === 'shared') { buildShared(); return; }
   const sw = (on) => (on ? t('on') : t('off'));
   const total = totalStars(), lp = lastPark(), all = parks();
   let cards = '';
@@ -245,6 +259,9 @@ function buildMenu() {
       <span>${locked ? icon('lock') + t('sc_need', SC.need) : t(has ? 'sc_saved' : 'scd_' + sc)}</span></div><em class="stars">${starsHTML(starsOf(sc))}</em></button>`;
   }
   const hasSandbox = parksOf('sandbox').length > 0;
+  const plan = dailyPlan(dayNumber()), best = dailyBest();
+  const daily = `<button class="m-sc m-daily" data-m="daily"><i>${icon('calendar')}</i><div><b>${t('m_daily')}</b>
+    <span>${esc(t('sc_' + plan.sc))} · ${esc(best ? t('m_daily_best', money(best)) : t('m_daily_desc'))}</span></div></button>`;
   cards += `<button class="m-sc sand" data-m="sandbox"><i>${icon('wand')}</i><div><b>${t('m_sandbox')}</b><span>${t(hasSandbox ? 'sc_saved' : 'm_sandbox_desc')}</span></div></button>`;
   menuEl.innerHTML = `<div class="m-card"><div class="m-head">
     <div class="logo">Coast<i>r</i></div>
@@ -253,13 +270,12 @@ function buildMenu() {
   </div><div class="m-list">
     ${lp ? `<div class="m-top"><button class="m-btn main" data-m="continue"><b>${t('m_continue')}</b><span>${esc(nameOf(lp.d))}${lp.d.mode === 'sandbox' ? ' · ' + t('m_sandbox') : ''}</span></button>
       <button class="m-btn parks" data-m="parks"><b>${icon('folder')}${t('m_parks')}</b><span>${t('m_parks_n', all.length, MAX_PARKS)}</span></button></div>` : ''}
+    ${daily}
     <div class="m-scs">${cards}</div>
-    <div class="m-row"><button class="btn blue" data-m="join">${icon('people')}${t('mp_join')}</button></div>
-    <div class="m-row">
+    <div class="m-row"><button class="btn blue" data-m="join">${icon('people')}${t('mp_join')}</button>${canBrowse() ? `<button class="btn green" data-m="shared">${icon('world')}${t('m_shared')}</button>` : ''}</div>
+    <div class="m-row m-four">
       <button class="btn" data-m="help">${icon('help')}${t('m_help')}</button>
       <button class="btn" data-m="lang">${icon('globe')}${t('lang_name')}</button>
-    </div>
-    <div class="m-row">
       <button class="btn" data-m="music">${icon('music')}${sw(audio.music)}</button>
       <button class="btn" data-m="sfx">${icon('sound')}${sw(audio.sfx)}</button>
     </div>
@@ -338,7 +354,7 @@ async function sharePark() {
   if (!playing) return;
   const d = serialize();
   // what goes out is the park itself, not this player's scores and achievements
-  d.at = Date.now(); d.sentValue = 0; d.sentGuests = 0; d.sentCh = 0; d.ach = {};
+  d.at = Date.now(); d.sentValue = 0; d.sentGuests = 0; d.sentCh = 0; d.sentE = 0; d.ach = {}; d.daily = null;
   if (!d.name) d.name = t('sc_' + S.sc);
   const code = await parkCode(d);
   const p = dialog(`<h2>${esc(t('share_park'))}</h2><p>${esc(t('share_how'))}</p><textarea class="code-box" readonly rows="4" spellcheck="false">${esc(code)}</textarea>`,
@@ -362,7 +378,7 @@ async function importPark() {
   if (!d) { dialog(`<p>${esc(t('import_bad'))}</p>`, [{ label: t('ok'), cls: 'yellow', value: 1 }]); return; }
   d.mode = 'sandbox'; d.at = Date.now(); d.tut = 99;
   d.name = t('import_name', String(d.name || t('sc_' + scOf(d))).slice(0, 20));
-  d.cash = 0; d.loan = 0; d.ach = {}; d.sentValue = 0; d.sentGuests = 0; d.sentCh = 0;
+  d.cash = 0; d.loan = 0; d.ach = {}; d.sentValue = 0; d.sentGuests = 0; d.sentCh = 0; d.sentE = 0; d.daily = null;
   delete d.ch;
   if (!store(newKey(), d)) dialog(`<p>${esc(t('save_fail'))}</p>`, [{ label: t('ok'), cls: 'yellow', value: 1 }]);
   parkCache = null; menuView = 'parks'; buildMenu();
@@ -410,6 +426,11 @@ menuEl.addEventListener('click', async (e) => {
   else if (act === 'join') joinFriend();
   else if (act === 'continue') { const p = lastPark(); if (p) startGame(p.d.mode, false, scOf(p.d), p.key); }
   else if (act === 'parks') { menuView = 'parks'; buildMenu(); menuEl.scrollTop = 0; }
+  else if (act === 'daily') openDaily();
+  else if (act === 'shared') { menuView = 'shared'; crItems = []; crNext = null; crErr = ''; buildMenu(); menuEl.scrollTop = 0; loadCreations(false); }
+  else if (act === 'crtab') { if (arg !== crList) { crList = arg; crItems = []; crNext = null; crErr = ''; buildMenu(); loadCreations(false); } }
+  else if (act === 'crmore') loadCreations(true);
+  else if (act === 'cr') { const it = crItems[+arg]; if (it) creationDialog(it); }
   else if (act === 'back') { menuView = 'main'; buildMenu(); }
   else if (act === 'import') importPark();
   else if (act === 'play' || act === 'ren' || act === 'cp' || act === 'del') {
@@ -473,8 +494,14 @@ function startGame(mode, fresh, sc = 'meadows', key = null, data = null) {
   resetUI();
   cam.zoom = view.w < 600 ? 0.8 : 1;
   centerOn(S.ent.x + 0.5, S.ent.y - 6, S.h[idx(S.ent.x, S.ent.y - 6)] || 2);
-  if (key) { progress.last = { key, mode: S.mode, sc: S.sc }; store(KEY.progress, progress); }
+  if (key && key !== KEY.daily) { progress.last = { key, mode: S.mode, sc: S.sc }; store(KEY.progress, progress); }
   saveGame(false);
+  if (mode === 'career' && fresh) stat('park-new');
+  if (mode === 'career' && SCENARIO_ORDER.indexOf(S.sc) >= 4) stat('new-scenario');
+  if (S.daily && !S.daily.done) {
+    // what today's park is about, once more, in the corner
+    toast(S.daily.twist === 'none' ? t('daily_twist_none') : t('daily_twist', t('evn_' + S.daily.twist)), 'good');
+  }
 }
 function toMenu() {
   setPhoto(false);
@@ -490,6 +517,159 @@ function toMenu() {
 }
 function demoView() { cam.zoom = view.w < 600 ? 0.75 : 1.05; centerOn(S.ent.x, S.ent.y - 12, 2); }
 
+// ---------- the daily park ----------
+// Every UTC day one park for everyone (daily.js). It is kept under its own key, apart from "Your parks".
+function dailyBest() {
+  const D = progress.daily;
+  return D && D.n === dayNumber() ? D.best || 0 : 0;
+}
+async function openDaily() {
+  const n = dayNumber(), plan = dailyPlan(n), saved = load(KEY.daily);
+  if (saved && saved.daily && saved.daily.n === n && !saved.daily.done) { startGame('daily', false, scOf(saved), KEY.daily); return; }
+  const best = dailyBest();
+  const twist = plan.twist === 'none' ? t('daily_twist_none') : t('daily_twist', t('evn_' + plan.twist));
+  const a = await dialog(`<h2>${esc(t('m_daily'))}</h2><p>${esc(t('daily_intro', t('sc_' + plan.sc), money(plan.cash), DAILY_MONTHS))}</p><p><b>${esc(twist)}</b></p>
+    ${best ? `<p>${esc(t('daily_best', money(best)))}</p>` : ''}`,
+  [{ label: t('b_cancel'), value: 0 }, { label: t('daily_go'), cls: 'yellow', value: 1 }]);
+  if (a === 1) newDaily(plan);
+}
+/** Start the daily park afresh (a run that was going is replaced). */
+function newDaily(plan) {
+  if (net.on) return;
+  if (playing) { saveGame(false); playing = false; }
+  startDaily(plan);
+  const d = serialize();
+  d.at = Date.now();
+  startGame('daily', false, plan.sc, KEY.daily, d);
+  stat('daily-start');
+}
+/** The daily park's months are over: keep the best of the day, send it to Toki's daily list. */
+function dailyEnd(score) {
+  const D = S.daily;
+  if (!D) return;
+  const today = D.n === dayNumber(), prev = dailyBest();
+  if (today && score > prev) { progress.daily = { n: D.n, best: score }; store(KEY.progress, progress); }
+  try { if (today && window.toki && window.toki.score) window.toki.score(score, 'daily'); } catch (e) { /* a bonus */ }
+  if (!S.ach['daily-done']) { S.ach['daily-done'] = 1; achievement('daily-done'); }
+  stat('daily-done');
+  sendScores();
+  S.speed = 0; saveGame(false);
+  dialog(`<h2>${esc(t('daily_end_title'))}</h2><p>${esc(t('daily_end', money(score)))}</p>
+    <p><b>${esc(today && score > prev ? t('daily_best_new') : t('daily_best', money(Math.max(prev, score))))}</b></p>`,
+  [{ label: t('s_menu'), value: 0 }, { label: t('close'), value: 2 }, { label: t('daily_again'), cls: 'yellow', value: 1 }])
+    .then((a) => { if (!playing || !S.daily) return; if (a === 1) newDaily(dailyPlan(dayNumber())); else if (a === 0) toMenu(); });
+}
+
+// ---------- parks by players (Toki creations) ----------
+// A park is published as its park code with a picture of the view. Opening one makes a sandbox park of
+// it in a new slot (like a park code), so it brings no stars, scores or achievements.
+const CR_ERRORS = ['login', 'off', 'too_big', 'limit', 'name', 'gone', 'busy', 'error', 'not_in_toki'];
+const crText = (e) => t('cr_e_' + (e && CR_ERRORS.includes(e.code) ? e.code : 'error'));
+function crError(e) { dialog(`<p>${esc(crText(e))}</p>`, [{ label: t('ok'), cls: 'yellow', value: 1 }]); }
+function canBrowse() {
+  const st = window.toki && window.toki.shareState;
+  return embedded && !!window.toki && typeof window.toki.creations === 'function' && (st === 'ready' || st === 'login');
+}
+let crList = 'new', crItems = [], crNext = null, crBusy = false, crErr = '';
+async function loadCreations(more) {
+  if (crBusy || !window.toki || !window.toki.creations) return;
+  crBusy = true; crErr = '';
+  if (menuView === 'shared') buildMenu();
+  const list = crList;
+  try {
+    const r = await window.toki.creations({ list, after: more ? crNext : null, limit: 12 });
+    if (list !== crList) return;
+    crItems = more ? [...crItems, ...(r.items || [])] : r.items || [];
+    crNext = r.next || null;
+  } catch (e) { crErr = crText(e); }
+  finally { crBusy = false; }
+  if (menuView === 'shared' && !playing) buildMenu();
+}
+function buildShared() {
+  const tabs = [['new', 'cr_new'], ['friends', 'cr_friends'], ['mine', 'cr_mine']]
+    .map(([id, k]) => `<button data-m="crtab:${id}" class="${id === crList ? 'on' : ''}">${esc(t(k))}</button>`).join('');
+  const cards = crItems.map((it, i) => `<button class="cr-item" data-m="cr:${i}"><i>${it.picture ? `<img src="${esc(it.picture)}" alt="" loading="lazy">` : ''}</i>
+    <b>${esc(it.name || '')}</b><span>${esc(t('cr_by', it.by || '?'))}</span></button>`).join('');
+  const note = crErr ? `<p class="m-none">${esc(crErr)}</p>` : crBusy && !crItems.length ? `<p class="m-none">${esc(t('cr_loading'))}</p>`
+    : !crItems.length ? `<p class="m-none">${esc(t('cr_none'))}</p>` : '';
+  menuEl.innerHTML = `<div class="m-card m-parks m-shared"><div class="m-ph"><button class="btn icon" data-m="back" aria-label="${esc(t('b_back'))}">${icon('back')}</button>
+    <h2>${esc(t('cr_title'))}</h2></div><div class="tabs cr-tabs">${tabs}</div>${note}<div class="cr-grid">${cards}</div>
+    ${crNext && !crErr ? `<div class="m-row"><button class="btn" data-m="crmore">${esc(crBusy ? t('cr_loading') : t('cr_more'))}</button></div>` : ''}</div>`;
+}
+/** A published park: its picture and name, with Open, and Report or Take down. */
+async function creationDialog(it) {
+  const btns = [{ label: t('b_cancel'), value: 0 }];
+  if (it.mine) btns.push({ label: t('cr_takedown'), cls: 'red', value: 3 });
+  else btns.push({ label: t('cr_report'), value: 2 });
+  btns.push({ label: t('cr_open'), cls: 'yellow', value: 1 });
+  const a = await dialog(`<h2>${esc(it.name || '')}</h2>${it.picture ? `<img class="shot" src="${esc(it.picture)}" alt="">` : ''}<p>${esc(t('cr_by', it.by || '?'))}</p>`, btns);
+  if (a === 1) openCreation(it.id);
+  else if (a === 2) {
+    try { if (await window.toki.report(it.id)) dialog(`<p>${esc(t('cr_reported'))}</p>`, [{ label: t('ok'), cls: 'yellow', value: 1 }]); } catch (e) { crError(e); }
+  } else if (a === 3) {
+    const sure = await dialog(`<p>${esc(t('cr_takedown_q', it.name || ''))}</p>`, [{ label: t('b_cancel'), value: 0 }, { label: t('cr_takedown'), cls: 'red', value: 1 }]);
+    if (sure !== 1) return;
+    try {
+      await window.toki.unshare(it.id);
+      crItems = crItems.filter((q) => q.id !== it.id);
+      if (menuView === 'shared' && !playing) buildMenu();
+      dialog(`<p>${esc(t('cr_taken'))}</p>`, [{ label: t('ok'), cls: 'yellow', value: 1 }]);
+    } catch (e) { crError(e); }
+  }
+}
+/** Fetch a published park and play a copy of it as a new sandbox park. */
+async function openCreation(id) {
+  if (parksFull()) return;
+  let c = null;
+  try { c = await window.toki.creation(id); } catch (e) { crError(e); return; }
+  const d = c ? await readCode(c.data) : null;
+  if (!d) { dialog(`<p>${esc(t('import_bad'))}</p>`, [{ label: t('ok'), cls: 'yellow', value: 1 }]); return; }
+  d.mode = 'sandbox'; d.at = Date.now(); d.tut = 99;
+  d.name = String(c.name || t('sc_' + scOf(d))).replace(/\s+/g, ' ').trim().slice(0, 24);
+  d.cash = 0; d.loan = 0; d.ach = {}; d.sentValue = 0; d.sentGuests = 0; d.sentCh = 0; d.sentE = 0; d.daily = null; d.remix = String(id);
+  delete d.ch;
+  const key = newKey();
+  if (!store(key, d)) { dialog(`<p>${esc(t('save_fail'))}</p>`, [{ label: t('ok'), cls: 'yellow', value: 1 }]); return; }
+  parkCache = null;
+  stat('park-open');
+  if (playing) { if (net.on) { leaveRoom(); tokiRoom(null); refreshRoom(); } saveGame(false); playing = false; }
+  startGame('sandbox', false, scOf(d), key);
+}
+/** Toki opened the game to show a published park. */
+async function showCreation(id) {
+  try {
+    const c = await window.toki.creation(id);
+    if (c) creationDialog({ ...c, id: c.id || id });
+  } catch (e) { crError(e); }
+}
+/** The view as a small 4:3 picture for the list of published parks. */
+function parkPicture() {
+  const c = document.createElement('canvas');
+  c.width = 480; c.height = 360;
+  const cw = canvas.width, ch = canvas.height;
+  let sw = cw, sh = cw * 0.75;
+  if (sh > ch) { sh = ch; sw = ch / 0.75; }
+  c.getContext('2d').drawImage(canvas, (cw - sw) / 2, (ch - sh) / 2, sw, sh, 0, 0, 480, 360);
+  return c.toDataURL('image/jpeg', 0.78);
+}
+async function publishPark() {
+  if (!playing || S.daily || !window.toki || !window.toki.share) return;
+  const name = await askText(t('cr_publish'), t('cr_publish_q'), S.name || t('sc_' + S.sc), 40);
+  if (!name || !playing) return;
+  closePanel();
+  // (the picture is taken without the panel in front; the park itself is what goes out, not this player's scores)
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const d = serialize();
+  d.at = Date.now(); d.sentValue = 0; d.sentGuests = 0; d.sentCh = 0; d.sentE = 0; d.ach = {}; d.daily = null; d.name = name;
+  const code = await parkCode(d);
+  if (code.length > 100000) { crError({ code: 'too_big' }); return; }
+  try {
+    await window.toki.share({ name, data: code, picture: parkPicture(), remixOf: S.remix || null });
+    toast(t('cr_published'), 'good'); sfx('goal');
+    stat('park-publish');
+  } catch (e) { crError(e); }
+}
+
 // ---------- playing together ----------
 function tokiRoom(code) {
   try { if (window.toki && window.toki.room) window.toki.room(code); } catch (e) { /* invites are a bonus */ }
@@ -497,6 +677,10 @@ function tokiRoom(code) {
 /** This player's name for the others; asked for the first time (or when force). Null when cancelled. */
 let tokiName = null; // the name Toki gives the player
 async function myName(force) {
+  // inside Toki the player's name comes in a moment after the game starts (an invite link opens the game straight away)
+  if (!force && !tokiName && !settings.name && embedded && window.toki && window.toki.onName) {
+    for (let k = 0; k < 15 && !tokiName; k++) await new Promise((r) => setTimeout(r, 100));
+  }
   if (tokiName && !force) return tokiName;
   if (settings.name && !force) return settings.name;
   const v = await askText(t('mp_name'), t('mp_name_q'), settings.name || t('mp_name_def'), 16);
@@ -520,6 +704,7 @@ function netError(e) {
 async function shareRoom() {
   if (net.on) { openPanel('room'); return; }
   if (!playing) return;
+  if (S.daily) { toast(t('daily_noroom'), 'bad'); return; }
   const name = await myName();
   if (name === null || !playing || net.on) return;
   const job = waitBox('mp_opening');
@@ -528,6 +713,7 @@ async function shareRoom() {
     if (job.off || !playing) { leaveRoom(); refreshRoom(); return; }
     closeDialog();
     tokiRoom(code); refreshRoom(); openPanel('room');
+    stat('room-open');
   } catch (e) { if (!job.off) netError(e); }
 }
 /** Join a friend's park by its room code (asked for when not given). */
@@ -547,6 +733,7 @@ async function joinFriend(code) {
     if (job.off) { toMenu(); return; }
     closeDialog();
     tokiRoom(code);
+    stat('room-join');
   } catch (e) { if (!job.off) netError(e); }
 }
 /** The host's park has arrived: play our copy of it, kept in a slot of its own. */
@@ -556,7 +743,7 @@ function joinedPark(m) {
   if (playing) { saveGame(false); playing = false; }
   startGame(d.mode, false, scOf(d), keep ? key : null, d);
   // scores and achievements are sent for this player's own copy
-  S.sentValue = prev ? prev.sentValue || 0 : 0; S.sentGuests = prev ? prev.sentGuests || 0 : 0; S.sentCh = prev ? prev.sentCh || 0 : 0;
+  S.sentValue = prev ? prev.sentValue || 0 : 0; S.sentGuests = prev ? prev.sentGuests || 0 : 0; S.sentCh = prev ? prev.sentCh || 0 : 0; S.sentE = prev ? prev.sentE || 0 : 0;
   S.speed = typeof m.speed === 'number' ? m.speed : 1;
   saveGame(false);
   if (!keep) toast(t('mp_nosave'), 'bad');
@@ -615,6 +802,13 @@ const hooks = {
   night() { look.night = !look.night; saveSettings(); },
   star() { saveGame(false); noteStars(); sfx('goal'); },
   achievement,
+  stat,
+  dailyCash: () => (S.daily ? dailyPlan(S.daily.n).cash : 0),
+  dailyBest,
+  dailyAgain() { if (playing) newDaily(dailyPlan(dayNumber())); },
+  dailyEnd,
+  publish: publishPark,
+  shareState: () => (window.toki && window.toki.shareState) || 'off',
 };
 
 // ---------- loop ----------
@@ -629,6 +823,7 @@ function frame(now) {
   if (playing) {
     let sp = S.speed;
     if (!sp && ui.follow) sp = 1; // a test ride keeps running while paused
+    if (S.daily && S.daily.done) sp = 0; // the daily park is over: time stands still
     if (sp) {
       const steps = sp >= 4 ? 2 : 1;
       for (let i = 0; i < steps; i++) tick((dt * sp) / steps);
@@ -682,6 +877,9 @@ function hookToki() {
     if (!window.toki || !window.toki.onHost) return;
     tokiHooked = true;
     if (window.toki.onName) window.toki.onName((n) => { tokiName = n; });
+    // parks by players: the menu shows its button once Toki says they are on
+    if (window.toki.onShare) window.toki.onShare(() => { if (!playing && menuView === 'main') buildMenu(); });
+    if (window.toki.onCreation) window.toki.onCreation((id) => showCreation(id));
     window.toki.onHost(() => {
       if (net.on) return;
       if (!playing) {
@@ -696,6 +894,7 @@ function hookToki() {
 }
 hookToki();
 window.addEventListener('load', hookToki);
+stat('start');
 window.__coastr = { S, ui, cam, look, startGame, hooks, net, room, at: (x, y) => toScreen(isoX(x + 0.5, y + 0.5), isoY(x + 0.5, y + 0.5, S.h[idx(x, y)])) }; // handy for testing in the browser console
 // Recording mode for promo videos (?record=1&scene=N&seed=N): its own file, loaded only then.
 if (new URLSearchParams(location.search).get('record') === '1') {

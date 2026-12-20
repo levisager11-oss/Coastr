@@ -1,7 +1,7 @@
 // Everything the player touches: toolbar, build menus, panels, the coaster builder, and map input.
 import {
   N, DX, DY, RIDES, STALLS, SCENERY, SCN, COASTERS, RIDE_ORDER, STALL_ORDER, COASTER_ORDER, SCENERY_ORDER, RESEARCH, RESEARCH_LEVELS,
-  MAX_LOAN, TRACK_COLORS, SCENARIOS, DESIGNS, DESIGN_ORDER, STAFF, STAFF_ORDER,
+  MAX_LOAN, TRACK_COLORS, SCENARIOS, DESIGNS, DESIGN_ORDER, STAFF, STAFF_ORDER, wetRide,
 } from './data.js';
 import {
   S, idx, inB, events, canPath, placePath, removePath, canPlaceBox, placeRide, placeStall, footprint, canScenery,
@@ -917,16 +917,30 @@ function panelHTML() {
     h += `<h3>${esc(t('r_next'))}</h3><ul class="list" data-k="next"></ul></div>`;
     return h;
   }
+  if (p.type === 'goals' && S.daily) {
+    // the daily park: no goals, only the clock and what the park is worth
+    const D = S.daily;
+    let h = head(t('m_daily'), hub('goals')) + '<div class="p-body">';
+    h += `<div class="note">${esc(t('daily_intro', t('sc_' + S.sc), money(ui.hooks.dailyCash ? ui.hooks.dailyCash() : 0), 6))}</div>`;
+    h += `<div class="note">${esc(D.twist === 'none' ? t('daily_twist_none') : t('daily_twist', t('evn_' + D.twist)))}</div>`;
+    h += `<h3>${esc(t('daily_goal'))}</h3><div class="prog goal"><i data-w="daily"></i></div>`;
+    h += `<div class="facts">${fact('dleft', t('daily_left_t'))}${fact('value', t('daily_value'))}${fact('dbest', t('daily_best_l'))}${fact('guests', t('guests'))}</div>`;
+    h += `<div class="btns" data-show="dover"><button class="btn yellow" data-act="dailyagain">${esc(t('daily_again'))}</button></div>`;
+    h += `<h3>${esc(t('p_thoughts'))}</h3><ul class="list" data-k="thoughts"></ul>`;
+    return h + '</div>';
+  }
   if (p.type === 'goals') {
     const goals = goalsOf(), SC = SCENARIOS[S.sc] || SCENARIOS.meadows;
-    let h = head(t('sc_' + S.sc)) + '<div class="p-body">';
-    h = head(t('sc_' + S.sc), hub('goals')) + '<div class="p-body">';
+    let h = head(t('sc_' + S.sc), hub('goals')) + '<div class="p-body">';
     if (!S.sandbox) h += `<div class="stars big">${starsHTML(S.stars || 0)}</div>`;
     h += `<div class="note" data-show="event" data-k="event"></div>`;
     h += `<div class="facts">${fact('guests', t('guests'))}${fact('rating', t('rating'))}${fact('peak', t('p_peak'))}${fact('value', t('f_value'))}${fact('awards', t('awards'))}${fact('year', t('year_guests'))}</div>`;
     if (S.sandbox) h += `<div class="note">${esc(t('goals_sandbox'))}</div>`;
     else if (S.goalsDone) h += `<div class="note">${esc(t('goals_all'))}</div>`;
-    else h += `<h3>${esc(t('goal_n', S.goal + 1, goals.length))}</h3><div class="row" style="align-items:flex-start"><b style="white-space:normal">${esc(goalText(S.goal))}</b></div><div class="prog goal"><i data-w="goal"></i></div><div class="hint" style="margin-top:0">${esc(goals[S.goal].reward ? t('goal_reward', money(goals[S.goal].reward)) : '')}</div>`;
+    else {
+      h += `<h3>${esc(t('goal_n', S.goal + 1, goals.length))}</h3><div class="row" style="align-items:flex-start"><b style="white-space:normal">${esc(goalText(S.goal))}</b></div><div class="prog goal"><i data-w="goal"></i></div><div class="hint" style="margin-top:0">${esc(goals[S.goal].reward ? t('goal_reward', money(goals[S.goal].reward)) : '')}</div>`;
+      h += `<div class="note tip">${esc(t('gh_' + goals[S.goal].k))}</div>`;
+    }
     h += `<h3>${esc(t('p_thoughts'))}</h3><ul class="list" data-k="thoughts"></ul>`;
     if (!S.sandbox) {
       h += `<h3>${esc(t('goals'))}</h3><ul class="list">${goals.map((g, i) => `<li class="${i < S.goal ? 'done' : i === S.goal ? 'now' : ''}"><span class="ck">${i < S.goal ? icon('check') : ''}</span><span>${esc(goalText(i))}</span>${SC.stars.includes(i + 1) ? `<span class="cnt st${i < S.goal ? ' got' : ''}">${icon('star')}</span>` : ''}</li>`).join('')}</ul>`;
@@ -980,7 +994,9 @@ function panelHTML() {
       <div class="row"><span>${esc(t('s_lang'))}</span><button class="switch on" data-act="lang">${esc(t('lang_name'))}</button></div>
       <div class="btns"><button class="btn flat" data-act="help">${esc(t('m_help'))}</button><button class="btn flat" data-act="save">${esc(t('s_save'))}</button></div>
       <div class="btns"><button class="btn flat ic" data-act="photo">${icon('camera')}${esc(t('photo_mode'))}</button><button class="btn flat ic" data-act="share">${icon('share')}${esc(t('share_park'))}</button></div>
-      <div class="btns"><button class="btn blue ic" data-act="together">${icon('people')}<span data-k="together"></span></button></div>
+      <div class="btns" data-show="publish"><button class="btn green ic" data-act="publish">${icon('world')}${esc(t('cr_publish'))}</button></div>
+      <div class="hint" data-show="publogin">${esc(t('cr_login'))}</div>
+      <div class="btns" data-show="together"><button class="btn blue ic" data-act="together">${icon('people')}<span data-k="together"></span></button></div>
       <div class="btns"><button class="btn yellow" data-act="tomenu">${esc(t('s_menu'))}</button></div></div>`;
   }
   if (p.type === 'room') {
@@ -1013,6 +1029,12 @@ export function goalText(i) {
     case 'inv': return t('g_inv', num(g.n));
     case 'high': return t('g_high', num(g.n));
     case 'speed': return t('g_speed', num(g.n));
+    case 'lit': return t('g_lit', num(g.n));
+    case 'happy': return t('g_happy', num(g.n), num(g.g));
+    case 'drop': return t('g_drop', num(g.n));
+    case 'wet': return t('g_wet', num(g.n, g.n % 1 ? 1 : 0));
+    case 'income': return t('g_income', money(g.n));
+    case 'kinds': return t('g_kinds', num(g.n));
     default: return t('g_value', money(g.n));
   }
 }
@@ -1098,6 +1120,14 @@ function panelValues() {
     }
     return { v, w, show, html: { next: 1 }, on: { ['rl' + R.level]: 1 } };
   } else if (p.type === 'goals') {
+    if (S.daily) {
+      const D = S.daily;
+      w.daily = Math.min(100, (S.time / D.end) * 100);
+      v.dleft = t('daily_left', Math.max(0, Math.ceil((D.end - S.time) / 2)));
+      const best = ui.hooks.dailyBest ? ui.hooks.dailyBest() : 0;
+      v.dbest = best ? money(best) : '–';
+      show.dover = !!D.done;
+    }
     v.guests = num(S.guests.length); v.rating = num(Math.round(S.rating)); v.peak = num(S.peakGuests); v.value = money(parkValue());
     v.awards = num(Object.values(S.awards || {}).reduce((x, y) => x + y, 0)); v.year = num(S.yr ? S.yr.guests : 0);
     show.event = !!S.event; if (S.event) v.event = t('ev_now', t('evn_' + S.event.id), Math.max(1, Math.ceil(S.event.left / 2)));
@@ -1144,6 +1174,8 @@ function panelValues() {
     v.together = t(room.code ? 'mp_room_n' : 'mp_title', room.code);
     v.pname = S.name || t('sc_' + S.sc);
     v.music = t(audio.music ? 'on' : 'off'); v.sfx = t(audio.sfx ? 'on' : 'off'); v.night = t(look.night ? 'on' : 'off');
+    const ps = ui.hooks.shareState ? ui.hooks.shareState() : 'off';
+    show.publish = ps === 'ready' && !S.daily; show.publogin = ps === 'login' && !S.daily; show.together = !S.daily;
     return { v, w, show, cls: { music: audio.music, sfx: audio.sfx, night: look.night } };
   }
   return { v, w, show, cls: p.type === 'obj' ? { open: S.objs[p.id].open } : {} };
@@ -1151,7 +1183,7 @@ function panelValues() {
 function panelSig() {
   const p = panel;
   if (p.type === 'obj') { const o = S.objs[p.id]; return o ? [o.closed, o.sim && o.sim.ok, o.I > 9, lang].join() : 'x'; }
-  if (p.type === 'goals') return [S.goal, S.goalsDone, S.stars, lang].join();
+  if (p.type === 'goals') return [S.goal, S.goalsDone, S.stars, lang, !!S.daily].join();
   if (p.type === 'tasks') { const C = S.ch; return [C.cur ? C.cur.k + C.cur.start : '', C.offers.map((o) => o.k + o.n).join(), lang].join('|'); }
   if (p.type === 'research') return [researchNext() < 0, lang].join();
   if (p.type === 'park') return Object.keys(S.objs).join() + lang;
@@ -1275,8 +1307,11 @@ function onPanel(e) {
   } else if (panel.type === 'room') {
     if (a === 'mpname') { ui.hooks.renameMe(); return; }
     if (a === 'mpleave') { ui.hooks.leave(); return; }
+  } else if (panel.type === 'goals') {
+    if (a === 'dailyagain') { ui.hooks.dailyAgain(); return; }
   } else if (panel.type === 'settings') {
     if (a === 'together') { ui.hooks.together(); return; }
+    if (a === 'publish') { ui.hooks.publish(); return; }
     if (a === 'photo') { setPhoto(true); return; }
     if (a === 'share') { ui.hooks.share(); return; }
     if (a === 'music' || a === 'sfx' || a === 'lang' || a === 'save' || a === 'tomenu' || a === 'night' || a === 'rename') ui.hooks[a]();
@@ -1344,6 +1379,7 @@ export function refreshHUD() {
   refreshPanel();
   refreshBuilder();
   tutorial();
+  updateChip();
   // keep "not connected" warnings up to date
   if (accessPv !== S.pv) {
     accessPv = S.pv;
@@ -1352,6 +1388,27 @@ export function refreshHUD() {
 }
 let accessPv = -1;
 
+let chipSig = '';
+/** The current goal in a line, with a bar: the daily park shows its clock and what the park is worth. */
+function updateChip() {
+  const el = els.chip, D = S.daily;
+  const show = !S.sandbox && !ui.editing && !ui.photo && (S.tut >= 99 || els.tutorial.hidden) && (!!D || !S.goalsDone);
+  if (el.hidden === show) el.hidden = !show;
+  if (!show) return;
+  let label, text, pc;
+  if (D) {
+    label = t('m_daily');
+    text = D.done ? t('daily_end', money(D.score)) : t('daily_left', Math.max(0, Math.ceil((D.end - S.time) / 2))) + ' · ' + money(parkValue());
+    pc = S.time / D.end;
+  } else {
+    label = t('gc_goal', S.goal + 1, goalsOf().length); text = goalText(S.goal);
+    pc = goalProgress(S.goal, S.att || undefined);
+  }
+  const sig = label + '|' + text;
+  if (sig !== chipSig) { chipSig = sig; el.innerHTML = `<b>${esc(label)}</b><span>${esc(text)}</span><i><i></i></i>`; el.classList.toggle('daily', !!D); el.title = t('gc_tip'); }
+  el.lastChild.firstChild.style.width = Math.round(Math.max(0, Math.min(1, pc)) * 100) + '%';
+}
+const TUT_STAT = [null, 'tut-path', 'tut-ride', 'tut-food', 'tut-open', 'tut-coaster'];
 function tutorial() {
   if (S.sandbox || S.tut >= 99) { els.tutorial.hidden = true; return; }
   let paths = 0, rides = 0, food = 0, closedCoaster = 0;
@@ -1362,10 +1419,13 @@ function tutorial() {
     else if (o.kind === 'stall' && (STALLS[o.type].need === 'hunger' || STALLS[o.type].need === 'treat')) food++;
     else if (o.kind === 'coaster' && o.closed) closedCoaster++;
   }
+  const was = S.tut;
   if (S.tut === 2 && rides) S.tut = 3;
   if (S.tut === 3 && food) S.tut = 4;
   if (S.tut === 4 && S.open) S.tut = 5;
   if (S.tut === 5 && closedCoaster && !ui.editing) S.tut = 6;
+  // (each step done is a moment for the game's stats on Toki)
+  if (S.tut !== was || (was === 2 && lastTut === 1)) ui.hooks.stat(TUT_STAT[S.tut - 1]);
   els.tutorial.hidden = !!ui.editing;
   if (lastTut === S.tut) return;
   lastTut = S.tut;
@@ -1381,14 +1441,18 @@ export function handleEvents() {
     if (e.type === 'goal') {
       toast(t('goal_done') + (e.reward ? ' +' + money(e.reward) : ''), 'good'); sfx('goal'); confetti(view.w, view.h, 70);
       if (panel && panel.type === 'goals') panel.sig = '';
-    } else if (e.type === 'star') { toast(t('star_got', e.n), 'good'); confetti(view.w, view.h, 140); ui.hooks.star(e.n); }
+      if (e.i === 0) ui.hooks.stat('goal-1');
+    } else if (e.type === 'star') { toast(t('star_got', e.n), 'good'); confetti(view.w, view.h, 140); ui.hooks.star(e.n); ui.hooks.stat('star-1'); }
+    else if (e.type === 'allgoals') ui.hooks.stat('scenario-done');
+    else if (e.type === 'dailyend') { sfx('goal'); confetti(view.w, view.h, 120); if (panel && panel.type === 'goals') panel.sig = ''; ui.hooks.dailyEnd(e.score); }
     else if (e.type === 'research') { toast(t('research_done', t(e.id)), 'good'); sfx('unlock'); traySig = ''; if (ui.editing) buildBuilder(); }
     else if (e.type === 'ach') { toast(t('ach', t('a')[e.id]), 'good'); ui.hooks.achievement(e.id); }
     else if (e.type === 'month') ui.hooks.month();
     else if (e.type === 'removed') { if (ui.editing === e.id && !S.objs[e.id]) exitEditor(true); }
-    else if (e.type === 'closed') { if (ui.editing === e.id) { toast(t('b_complete'), 'good'); sfx('goal'); confetti(view.w, view.h, 60); } }
+    else if (e.type === 'closed') { if (S.objs[e.id] && NEW_RIDES.has(S.objs[e.id].ctype)) ui.hooks.stat('new-ride'); if (ui.editing === e.id) { toast(t('b_complete'), 'good'); sfx('goal'); confetti(view.w, view.h, 60); } }
     else if (e.type === 'built') {
       const o = S.objs[e.id];
+      if (o && NEW_RIDES.has(o.type)) ui.hooks.stat('new-ride');
       if (o) { o.pop = performance.now() / 1000; const [x, y] = objCenter(o); burst(x, y + 8, 'dust', 14); }
     } else if (e.type === 'dispatch') {
       const o = S.objs[e.id];
@@ -1417,6 +1481,7 @@ export function handleEvents() {
       ui.hooks.month();
     } else if (e.type === 'chfail') toast(t('ch_fail'), 'bad');
     else if (e.type === 'year') {
+      if (e.year === 1) ui.hooks.stat('year-2');
       sfx('goal'); if (e.won.length) confetti(view.w, view.h, 100);
       dialog(`<h2>${esc(t('year_title', e.year))}</h2><div class="facts"><div>${esc(t('year_guests'))}<b>${num(e.guests)}</b></div><div>${esc(t('year_income'))}<b>${money(e.income)}</b></div></div>
         ${e.won.length ? `<ul class="list">${e.won.map((id) => `<li><span class="ck" style="background:var(--yellow)">${icon('star')}</span><span>${esc(t(id))}</span></li>`).join('')}</ul>${e.prize ? `<p>${esc(t('year_prize', money(e.prize)))}</p>` : ''}` : `<p>${esc(t('year_none'))}</p>`}`,
@@ -1435,6 +1500,8 @@ export function handleEvents() {
     }
   }
 }
+// rides and coasters new in version 4 (for the stats on Toki)
+const NEW_RIDES = new Set(['darkride', 'starwheel', 'loopring', 'mouse', 'spin', 'aqua']);
 let hudTxt = 'x';
 /** Live read-out while the camera follows a train. */
 export function updateTestHud() {
@@ -1481,7 +1548,7 @@ export function updateSounds(dt) {
       r.scr = falling;
       if (v > 19 && !r.wsh) { sfx('rush', vol * 0.8); r.wsh = true; } else if (v < 13) r.wsh = false;
       // a boat hits the water at the foot of a drop
-      if (kindOf(c) === 'flume') { const wet = v > 6.5 && p.h0 === p.h1 && !p.chain; if (wet && !r.spl) sfx('splash', vol); r.spl = wet || (r.spl && v > 4.5); }
+      if (wetRide(c.ctype)) { const wet = v > 6.5 && p.h0 === p.h1 && !p.chain; if (wet && !r.spl) sfx('splash', vol); r.spl = wet || (r.spl && v > 4.5); }
     }
   }
   scene.lift = lift;
@@ -1779,8 +1846,9 @@ export function initUI(hooks) {
     canvas: $('c'), hud: $('hud'), top: $('top'), bottom: $('bottom'), tools: $('tools'), tray: $('tray'), panel: $('panel'),
     toasts: $('toasts'), modal: $('modal'), confirm: $('confirm'), builder: $('builder'), tutorial: $('tutorial'),
     speed: $('speed'), date: $('st-date'), testhud: $('testhud'), info: $('info'), undo: $('undo'), photobar: $('photobar'),
-    dateText: $('st-date').querySelector('span'), wx: $('st-date').querySelector('i'),
+    dateText: $('st-date').querySelector('span'), wx: $('st-date').querySelector('i'), chip: $('goalchip'),
   };
+  els.chip.addEventListener('click', () => { sfx('click'); if (panel && panel.type === 'goals') closePanel(); else openPanel('goals'); });
   fxHooks.bang = () => sfx('boom');
   els.undo.addEventListener('click', doUndo);
   // a mouse wheel over the build menu scrolls it sideways
@@ -1835,6 +1903,7 @@ export function initUI(hooks) {
     const b = e.target.closest('[data-tut]');
     if (!b) return;
     sfx('click');
+    if (b.dataset.tut === 'skip') ui.hooks.stat('tut-skip');
     S.tut = b.dataset.tut === 'skip' || S.tut >= 6 ? 99 : S.tut + 1;
     tutorial();
   });
@@ -1851,7 +1920,7 @@ export function resetUI() {
   ui.cands = null; ui.hot = null; ui.handle = null; ui.area = null; clearUndo(); vel.x = vel.y = 0; zoomTo = 0;
   panel = null; els.panel.hidden = true; els.hud.classList.remove('has-panel'); els.builder.hidden = true; els.tools.hidden = false; els.confirm.hidden = true;
   els.testhud.hidden = true; els.toasts.innerHTML = ''; els.modal.hidden = true;
-  accessPv = -1; lastTut = -1; traySig = '';
+  accessPv = -1; lastTut = -1; traySig = ''; chipSig = '';
   ui.photo = false; look.dark = null; els.hud.classList.remove('photo'); els.photobar.hidden = true;
   pointers.clear(); mode = null; els.info.hidden = true;
   buildHUD();
