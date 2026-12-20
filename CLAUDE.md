@@ -179,6 +179,8 @@ Durable Object per room, at `wss://coastr-rooms.levisager.workers.dev` (`RELAY` 
 - `S.path` holds 0 (none), 1 (path) or 2 (queue line). A path on a water tile is a bridge: guests
   walk at `walkH(i)` (one level above the water's bed), so use `walkH` for anything about where
   feet are, not `S.h`.
+- `S.water0` is the water the map started with (set in `newGame`, saved; an older save gets its map's fresh
+  count). Lake builder counts only water added on top of it.
 - Events (`S.event`), the year's tally (`S.yr`), awards (`S.awards`) and each ride's birthday
   (`o.born`, used by `buzz()` in `guests.js`) are part of the saved state.
 - Litter: `S.lit` holds 0 to 3 per path tile. It changes all the time, so it must never bump `S.pv`

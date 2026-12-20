@@ -597,7 +597,7 @@ function everySecond() {
   checkAchievements(att);
   updateChallenges(att);
   if (!S.tipLitter && litter > 25 && !S.staff.clean) { S.tipLitter = 1; emit('tip', { id: 'litter' }); }
-  if (!S.sandbox && S.waterNow >= 60) award('lake');
+  if (!S.sandbox && S.waterNow - (S.water0 || 0) >= 60) award('lake'); // only water the player made counts
 }
 function newDay() {
   researchDay();

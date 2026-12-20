@@ -59,6 +59,9 @@ export function newGame(mode, scenario) {
   if (S.sandbox) { unlockAll(); S.tut = 99; }
   genTerrain(sc);
   countScenery();
+  // the water the map starts with: only what the player adds on top counts for "Lake builder"
+  // (an older save keeps this value of its map's fresh start, see deserialize)
+  S.water0 = countWater();
   return S;
 }
 function unlockAll() {
@@ -588,7 +591,7 @@ export function serialize() {
     guestCount: S.guests.length, sentValue: S.sentValue, sentGuests: S.sentGuests, wx: S.wx,
     event: S.event, evNext: S.evNext, yr: S.yr, awards: S.awards, name: S.name,
     lit: encR(S.lit), staff: S.staff, ch: S.ch, sentCh: S.sentCh || 0,
-    daily: S.daily || null, remix: S.remix || null, sentE: S.sentE || 0,
+    daily: S.daily || null, remix: S.remix || null, sentE: S.sentE || 0, water0: S.water0 || 0,
   };
 }
 export function deserialize(d) {
@@ -619,7 +622,7 @@ export function deserialize(d) {
   }
   for (const k of ['nextId', 'cash', 'loan', 'fee', 'open', 'time', 'rating', 'peakGuests', 'unlocked',
     'research', 'goal', 'goalsDone', 'stars', 'ach', 'tut', 'marketing', 'fin', 'names', 'sentValue', 'sentGuests', 'wx',
-    'event', 'evNext', 'yr', 'awards', 'name', 'staff', 'ch', 'sentCh', 'daily', 'remix', 'sentE']) {
+    'event', 'evNext', 'yr', 'awards', 'name', 'staff', 'ch', 'sentCh', 'daily', 'remix', 'sentE', 'water0']) {
     if (d[k] !== undefined) S[k] = d[k];
   }
   // things every park of this kind starts with that were added to the game since this one was saved
