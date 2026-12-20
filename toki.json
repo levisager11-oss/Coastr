@@ -6,17 +6,10 @@
   "controls": "Mouse: drag to move the map, scroll to zoom, click to build, drag to build a line of path or a whole area. Touch: drag to move, pinch to zoom, tap to build, then drag from the white dot to draw a line. Coasters: tap the arrows on the map, or use the arrow keys; tap a piece of track to change it. R turns a ride, Ctrl+Z takes back the last thing built, Esc cancels, Space pauses.",
   "category": "strategy",
   "engine": "HTML5 Canvas (plain JavaScript)",
-  "version": "4.0",
-  "update_title": "Coastr 4.0: four new parks, new coasters and a daily park",
+  "version": "4.0.1",
+  "update_title": "Coastr 4.0.1: Lake builder has to be earned",
   "notes": [
-    "Four new parks to win: Midnight Fair, where it is always night, Red Canyon with its high cliffs, Volcano Isle in the middle of the sea, and Rooftop City, built up on the roofs",
-    "New coasters: the Wild Mouse with its tight hairpin turns, a Spinning Coaster whose cars turn as they go, and a Water Coaster with big splashes, each with a ready-made design",
-    "New rides: Star Voyage, a dark ride through space, the Star Wheel that lifts its riders up high, and the Loop Ring",
-    "New scenery: sandstone pillars, ferns, tiki figures, glowing lava rocks, neon signs and water tanks",
-    "A daily park: every day the same park for everyone, six months to make it worth as much as you can, with its own list of the day's best",
-    "Publish your park on Toki and open other players' parks to build on a copy of your own",
-    "Your current goal is now always in view, with a tip on how to reach it",
-    "Five new achievements and new lists for the most exciting coaster and the daily park"
+    "Lake builder now has to be earned by adding 60 tiles of water yourself: the water a park starts with no longer counts"
   ],
   "cover_image": "cover.gif",
   "screenshots": [
@@ -153,8 +146,8 @@
       "id": "lake",
       "name": "Lake builder",
       "name_de": "Seebauer",
-      "description": "Have 60 tiles of water in your park.",
-      "description_de": "Hab 60 Felder Wasser in deinem Park.",
+      "description": "Add 60 tiles of water to your park yourself.",
+      "description_de": "Leg in deinem Park selbst 60 Felder Wasser an.",
       "icon": "💧"
     },
     {
