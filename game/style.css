@@ -82,7 +82,6 @@ svg { display: block; }
 #tutorial .btn { min-height: 32px; font-size: 13px; }
 /* when there is little room (Toki's small box with a tray open) the tip's text scrolls and its buttons stay in view */
 #tutorial { display: flex; flex-direction: column; }
-#tutorial[hidden] { display: none; }
 #tutorial > div:first-child { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 #tutorial .t-btns { flex: none; }
 #tutorial .t-btns:empty { display: none; }
@@ -90,7 +89,6 @@ svg { display: block; }
    its buttons come back with the rest of it once the tray is closed. With no room at all it waits. */
 #notes { container-type: size; }
 @container (max-height: 100px) {
-  #tutorial { padding-top: 4px; padding-bottom: 4px; }
   #tutorial > div:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #tutorial .t-btns { display: none; }
   #notes:has(.toast) #tutorial { display: none; }

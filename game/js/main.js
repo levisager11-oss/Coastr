@@ -911,6 +911,7 @@ function frame(now) {
     if (uiAcc > 0.25) { uiAcc = 0; refreshHUD(); }
     if (saveAcc > 30) { saveAcc = 0; saveGame(false); }
   } else {
+    restAt = 0;
     // (the menu waits longer between frames on purpose: that is not counted as slow)
     tuneQuality((now - last - gap) / 1000 + 1 / 60);
     last = now;
