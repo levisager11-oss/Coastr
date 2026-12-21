@@ -51,13 +51,16 @@ function explode(s) {
   if (fxHooks.bang) fxHooks.bang();
 }
 
-/** dt is real time. cx, cy = middle of the view in world pixels, span = its width in world pixels. */
-export function updateFx(dt, cx, cy, span) {
+/**
+ * dt is real time. cx, cy = middle of the view in world pixels, span = its width in world pixels.
+ * show = false holds the firework show (the game is paused): the shells already up still burst.
+ */
+export function updateFx(dt, cx, cy, span, show = true) {
   clock += dt;
   const k = S.wx ? S.wx.kind : 'sun';
   wet += ((k === 'rain' ? 1 : 0) - wet) * Math.min(1, dt * 0.8);
   snowy += ((k === 'snow' ? 1 : 0) - snowy) * Math.min(1, dt * 0.8);
-  if (S.fw > 0) {
+  if (S.fw > 0 && show) {
     showT -= dt;
     if (showT <= 0) { showT = rnd(0.25, 0.7); launch(cx, cy, span); }
   }
@@ -163,3 +166,5 @@ export function drawFxScreen(ctx, w, h) {
   ctx.globalAlpha = 1;
 }
 export function clearFx() { parts.length = 0; floats.length = 0; shells.length = 0; conf.length = 0; }
+/** True while anything (dust, numbers, fireworks, confetti) is still on its way; rain and snow do not count. */
+export const fxBusy = () => parts.length + floats.length + shells.length + conf.length > 0;

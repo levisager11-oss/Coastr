@@ -9,11 +9,11 @@ import {
 import { room, hostRoom, joinRoom, leaveRoom, netTick, shareEvents, setNetHooks, cleanCode, renameMe } from './net.js';
 import { SCENARIOS, SCENARIO_ORDER, DAY_LEN, MONTH_DAYS, ALL_STARS } from './data.js';
 import { dailyPlan, startDaily, dayNumber, DAILY_MONTHS } from './daily.js';
-import { updateFx, clearFx } from './fx.js';
+import { updateFx, clearFx, fxBusy } from './fx.js';
 import { t, setLang, detectLang, lang, money, num } from './i18n.js';
 import { audio, setMusic, setSfx, sfx, suspend, unlock, setScene } from './audio.js';
 import { icon } from './icons.js';
-import { buildDemo } from './demo.js';
+import { buildDemo, runDemo } from './demo.js';
 
 const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
@@ -220,6 +220,7 @@ function tuneQuality(sec) {
 function resize() {
   const w = window.innerWidth, h = window.innerHeight, dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 2) * Q_SCALE[look.q]);
   if (!w || !h) return;
+  if (w !== view.w || h !== view.h) wake();
   view.w = w; view.h = h; view.dpr = dpr;
   const cw = Math.round(w * dpr), ch = Math.round(h * dpr);
   if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
@@ -243,6 +244,16 @@ function thumbFor(sc) {
     thumbs.set(sc, c);
   }
   return c;
+}
+// The small maps take a moment to make: the menu shows without them and the frame loop adds them (fillThumbs).
+let thumbsWant = false;
+function fillThumbs(end) {
+  for (const el of menuEl.querySelectorAll('[data-th]')) {
+    if (el.firstChild) continue;
+    if (performance.now() >= end) return false;
+    el.appendChild(thumbFor(el.dataset.th));
+  }
+  return true;
 }
 let menuView = 'main';
 function buildMenu() {
@@ -282,7 +293,7 @@ function buildMenu() {
       <button class="btn" data-m="sfx">${icon('sound')}${sw(audio.sfx)}</button>
     </div>
   </div></div>`;
-  for (const el of menuEl.querySelectorAll('[data-th]')) el.appendChild(thumbFor(el.dataset.th));
+  for (const el of menuEl.querySelectorAll('[data-th]')) { const c = thumbs.get(el.dataset.th); if (c) el.appendChild(c); else thumbsWant = true; }
 }
 /** The list of saved parks: play, rename, copy or delete each one. */
 function buildParks() {
@@ -492,6 +503,7 @@ function startGame(mode, fresh, sc = 'meadows', key = null, data = null) {
   events.length = 0; events.push(...hired);
   clearFx();
   playing = true;
+  canvas.classList.remove('wait');
   menuEl.hidden = true; hudEl.hidden = false;
   resetUI();
   cam.zoom = view.w < 600 ? 0.8 : 1;
@@ -513,11 +525,24 @@ function toMenu() {
   hudEl.hidden = true; menuEl.hidden = false;
   closePanel();
   clearFx();
-  buildDemo(); events.length = 0;
-  demoView();
+  showDemo();
   buildMenu();
 }
 function demoView() { cam.zoom = view.w < 600 ? 0.75 : 1.05; centerOn(S.ent.x, S.ent.y - 12, 2); }
+// The park behind the menu is built by the frame loop a slice at a time (growDemo), so the menu is on screen and
+// answers taps at once; the park fades in when it is ready. demoState: 0 = to be built, 1 = filling up, 2 = ready.
+let demoState = 0;
+function showDemo() { demoState = 0; canvas.classList.add('wait'); }
+function growDemo() {
+  const end = performance.now() + 24;
+  if (!fillThumbs(end)) return;
+  thumbsWant = false;
+  if (demoState === 0) { buildDemo(false); demoView(); demoState = 1; if (performance.now() >= end) return; }
+  if (!runDemo(end - performance.now())) return;
+  events.length = 0;
+  demoState = 2;
+  canvas.classList.remove('wait');
+}
 
 // ---------- the daily park ----------
 // Every UTC day one park for everyone (daily.js). It is kept under its own key, apart from "Your parks".
@@ -814,14 +839,46 @@ const hooks = {
 };
 
 // ---------- loop ----------
-let last = performance.now(), uiAcc = 0, saveAcc = 0, driftT = 0;
+// How often a frame is drawn: the park behind the menu moves calmly at 30 frames a second, and phones and tablets
+// draw a park at most 60 times a second (many screens could show 90 or 120, which costs battery for little gain);
+// computers follow their screen. Game time goes by the clock, so the park runs the same at any of these.
+// (rafGap: how far apart the screen's frames are, so a 60 Hz phone never skips one)
+const coarse = window.matchMedia ? window.matchMedia('(pointer: coarse)') : null;
+let rafAt = 0, rafGap = 16.7;
+const frameGap = () => (!playing ? 1000 / 30 : coarse && coarse.matches && rafGap < 12.5 ? 1000 / 60 : 0);
+// A paused park rests: once nothing has been touched for a moment and nothing would look different, no new
+// frame is drawn until something happens. Never in a room, where the others change the park. After a second
+// at rest the loop sleeps, looking in only four times a second, until a touch, a key or the mouse wakes it.
+let wakeAt = 0, changedAt = 0, restAt = 0, sleeping = false;
+const seen = [];
+function rouse() { if (sleeping) { sleeping = false; requestAnimationFrame(frame); } }
+function wake() { wakeAt = performance.now(); rouse(); }
+for (const type of ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'keydown', 'keyup', 'touchstart', 'touchmove', 'touchend']) {
+  window.addEventListener(type, wake, { capture: true, passive: true });
+}
+const same = (i, v) => (seen[i] === v ? 1 : ((seen[i] = v), 0));
+function resting(now) {
+  const still = same(0, cam.x) & same(1, cam.y) & same(2, cam.zoom) & same(3, S.pv) & same(4, S.tv) & same(5, view.w) & same(6, view.h)
+    & same(7, view.dpr) & same(8, look.q) & same(9, look.night) & same(10, look.dark) & same(11, ui.photo) & same(12, S.time);
+  if (!still) changedAt = now;
+  return !net.on && now - wakeAt > 1500 && now - changedAt > 500 && !events.length && !fxBusy();
+}
+let last = performance.now(), lastDraw = -1e9, uiAcc = 0, saveAcc = 0, driftT = 0;
 const menuScene = { crowd: 0.3, dark: 0 }; // the main menu: day music and a quiet crowd from the park behind it
 let recFrame = null; // set by the recording mode (record.js), which then draws every frame itself
+const recording = new URLSearchParams(location.search).get('record') === '1';
 function frame(now) {
-  const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
   if (recFrame) { recFrame(now); requestAnimationFrame(frame); return; }
-  tuneQuality((now - last) / 1000);
-  last = now;
+  if (now - rafAt < 50) rafGap += (now - rafAt - rafGap) * 0.1;
+  rafAt = now;
+  if (!playing && demoState < 2) {
+    if (!recording) growDemo();
+    last = now; requestAnimationFrame(frame); return;
+  }
+  const gap = frameGap(), since = now - lastDraw;
+  if (since < gap - 2.5) { requestAnimationFrame(frame); return; }
+  lastDraw = since >= gap && since < 2 * gap ? now - (since - gap) : now;
+  const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
   if (playing) {
     let sp = S.speed;
     if (!sp && ui.follow) sp = 1; // a test ride keeps running while paused
@@ -832,7 +889,19 @@ function frame(now) {
     }
     netTick(dt);
     moveCamera(dt);
-    updateFx(dt, cam.x, cam.y, view.w / cam.zoom);
+    if (!sp && resting(now)) {
+      last = now;
+      uiAcc += dt; saveAcc += dt;
+      if (uiAcc > 0.25) { uiAcc = 0; refreshHUD(); }
+      if (saveAcc > 30) { saveAcc = 0; saveGame(false); }
+      if (!restAt) restAt = now;
+      if (now - restAt > 1000) { sleeping = true; setTimeout(rouse, 250); } else requestAnimationFrame(frame);
+      return;
+    }
+    restAt = 0;
+    tuneQuality((now - last) / 1000);
+    last = now;
+    updateFx(dt, cam.x, cam.y, view.w / cam.zoom, sp > 0);
     updateSounds(dt);
     render(ctx, now / 1000, ui);
     shareEvents(events);
@@ -842,6 +911,11 @@ function frame(now) {
     if (uiAcc > 0.25) { uiAcc = 0; refreshHUD(); }
     if (saveAcc > 30) { saveAcc = 0; saveGame(false); }
   } else {
+    restAt = 0;
+    // (the menu waits longer between frames on purpose: that is not counted as slow)
+    tuneQuality((now - last - gap) / 1000 + 1 / 60);
+    last = now;
+    if (thumbsWant) thumbsWant = !fillThumbs(performance.now() + 12);
     tick(dt);
     events.length = 0;
     driftT += dt;
@@ -854,7 +928,7 @@ function frame(now) {
 }
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { saveGame(false); sendScores(); }
-  else { last = performance.now(); warmT = 1.5; }
+  else { last = performance.now(); warmT = 1.5; wake(); }
   suspend(document.hidden);
 });
 window.addEventListener('pagehide', () => { saveGame(false); sendScores(); });
@@ -865,8 +939,7 @@ audio.music = settings.music; audio.sfx = settings.sfx; look.night = settings.ni
 noteStars();
 resize();
 initUI(hooks);
-buildDemo(); events.length = 0;
-demoView();
+showDemo();
 buildMenu();
 requestAnimationFrame(frame);
 // Toki: a friend's invite opens the game with ?room=CODE; "Invite friends" before a room is open asks us to open one
@@ -900,5 +973,5 @@ stat('start');
 window.__coastr = { S, ui, cam, look, startGame, hooks, net, room, at: (x, y) => toScreen(isoX(x + 0.5, y + 0.5), isoY(x + 0.5, y + 0.5, S.h[idx(x, y)])) }; // handy for testing in the browser console
 // Recording mode for promo videos (?record=1&scene=N&seed=N): its own file, loaded only then.
 if (new URLSearchParams(location.search).get('record') === '1') {
-  import('./record.js').then((m) => m.startRecording((f) => { recFrame = f; }, canvas)).catch((e) => console.error('recording mode', e));
+  import('./record.js').then((m) => m.startRecording((f) => { recFrame = f; canvas.style.transition = 'none'; canvas.classList.remove('wait'); }, canvas)).catch((e) => console.error('recording mode', e));
 }

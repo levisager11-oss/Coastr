@@ -6,10 +6,12 @@
   "controls": "Mouse: drag to move the map, scroll to zoom, click to build, drag to build a line of path or a whole area. Touch: drag to move, pinch to zoom, tap to build, then drag from the white dot to draw a line. Coasters: tap the arrows on the map, or use the arrow keys; tap a piece of track to change it. R turns a ride, Ctrl+Z takes back the last thing built, Esc cancels, Space pauses.",
   "category": "strategy",
   "engine": "HTML5 Canvas (plain JavaScript)",
-  "version": "4.0.1",
-  "update_title": "Coastr 4.0.1: Lake builder has to be earned",
+  "version": "4.0.2",
+  "update_title": "Faster start, easier on the battery",
   "notes": [
-    "Lake builder now has to be earned by adding 60 tiles of water yourself: the water a park starts with no longer counts"
+    "Starts faster: the menu is there at once and the park behind it fades in a moment later",
+    "Easier on the battery: a paused park stands still, the menu moves at a calmer pace, and phones with very fast screens draw at most 60 pictures a second",
+    "In the small game box on Toki, tips shrink to one line while you build, so the map stays free, and their buttons are never cut off"
   ],
   "cover_image": "cover.gif",
   "screenshots": [
