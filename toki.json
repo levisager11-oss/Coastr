@@ -7,7 +7,7 @@
   "category": "strategy",
   "engine": "HTML5 Canvas (plain JavaScript)",
   "version": "4.0.2",
-  "update_title": "Coastr 4.0.2: Faster start, easier on the battery",
+  "update_title": "Faster start, easier on the battery",
   "notes": [
     "Starts faster: the menu is there at once and the park behind it fades in a moment later",
     "Easier on the battery: a paused park stands still, the menu moves at a calmer pace, and phones with very fast screens draw at most 60 pictures a second",
