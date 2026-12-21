@@ -80,6 +80,24 @@ svg { display: block; }
 }
 #tutorial .t-btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; }
 #tutorial .btn { min-height: 32px; font-size: 13px; }
+/* when there is little room (Toki's small box with a tray open) the tip's text scrolls and its buttons stay in view */
+#tutorial { display: flex; flex-direction: column; }
+#tutorial[hidden] { display: none; }
+#tutorial > div:first-child { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+#tutorial .t-btns { flex: none; }
+#tutorial .t-btns:empty { display: none; }
+/* Very little room (the small box with a tray open): the tip shrinks to one line, so the map stays free to build on;
+   its buttons come back with the rest of it once the tray is closed. With no room at all it waits. */
+#notes { container-type: size; }
+@container (max-height: 100px) {
+  #tutorial { padding-top: 4px; padding-bottom: 4px; }
+  #tutorial > div:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #tutorial .t-btns { display: none; }
+  #notes:has(.toast) #tutorial { display: none; }
+}
+@container (max-height: 36px) {
+  #tutorial { display: none; }
+}
 /* the current goal (or the daily park's clock), always in view once the tips are done; tap for the goals */
 #goalchip {
   display: flex; flex-direction: column; align-items: stretch; gap: 1px; flex: none; max-width: 300px; text-align: left;
@@ -466,7 +484,9 @@ table.fin .pos { color: #05805f; }
   /* panels cover the whole box here: there is no room for them beside the map */
   #panel { top: calc(5px + var(--st)); bottom: calc(5px + var(--sb)); left: calc(5px + var(--sl)); right: calc(5px + var(--sr)); width: auto; max-height: none; z-index: 12; }
   #hud.has-panel #tutorial { display: none; }
-  #tutorial { font-size: 12px; padding: 6px 9px; max-width: 100%; }
+  /* the undo button sits just above the bars: tips and messages keep clear of it */
+  #hud:has(#undo:not([hidden])) #notes { bottom: calc(var(--bh) + 42px); }
+  #tutorial { font-size: 12px; padding: 5px 9px; max-width: 100%; }
   #goalchip { display: none; }
   /* messages come and go: they go above the tip, which shrinks and scrolls meanwhile */
   #toasts { order: -1; flex: none; }
