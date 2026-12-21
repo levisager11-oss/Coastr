@@ -357,6 +357,27 @@
 })();
 </script>
 <link rel="stylesheet" href="style.css">
+<!-- every module the game starts with, so they all load at once rather than one level of imports after another -->
+<link rel="modulepreload" href="js/main.js">
+<link rel="modulepreload" href="js/sprites.js">
+<link rel="modulepreload" href="js/ui.js">
+<link rel="modulepreload" href="js/render.js">
+<link rel="modulepreload" href="js/i18n.js">
+<link rel="modulepreload" href="js/track.js">
+<link rel="modulepreload" href="js/coaster.js">
+<link rel="modulepreload" href="js/sim.js">
+<link rel="modulepreload" href="js/world.js">
+<link rel="modulepreload" href="js/data.js">
+<link rel="modulepreload" href="js/guests.js">
+<link rel="modulepreload" href="js/sync.js">
+<link rel="modulepreload" href="js/audio.js">
+<link rel="modulepreload" href="js/staff.js">
+<link rel="modulepreload" href="js/icons.js">
+<link rel="modulepreload" href="js/net.js">
+<link rel="modulepreload" href="js/fx.js">
+<link rel="modulepreload" href="js/daily.js">
+<link rel="modulepreload" href="js/demo.js">
+<link rel="modulepreload" href="js/iso.js">
 </head>
 <body>
 <canvas id="c" aria-label="Park"></canvas>

@@ -4,7 +4,12 @@ import { startCoaster, addPiece, autoFinish } from './coaster.js';
 import { SCN, N } from './data.js';
 import { tick, coasterCap } from './sim.js';
 
-export function buildDemo() {
+// After it is built, the park runs for 150 seconds so it is full of guests. That is most of the work, so the
+// game does it a slice at a time behind the menu (runDemo); buildDemo() alone does everything at once.
+const DEMO_TICKS = 1500;
+let demoLeft = 0;
+
+export function buildDemo(all = true) {
   newGame('sandbox');
   S.demo = true;
   // the layout below is written for a 40 x 40 map; shift it to sit in front of the entrance
@@ -31,13 +36,29 @@ export function buildDemo() {
     const seq = [['s', 1, 1, 0, 9], ['s'], ['r', 0, 0, 1], ['r', 0, 0, 1], ['s', -2, 0, 0, 5], ['s', 0], ['loop'], ['s', 1, 0, 0, 3], ['s', -1, 0, 0, 3],
       ['l', 0, 0, 1], ['l', 0, 0, 1], ['s', 1, 0, 0, 2], ['s', -1, 0, 0, 2], ['s']];
     for (const [t, slope = 0, chain = 0, bank = 0, n = 1] of seq) for (let i = 0; i < n; i++) addPiece(c, { t, slope, chain: !!chain, bank: !!bank });
-    const done = autoFinish(c);
-    if (!done.ok && typeof process !== 'undefined') console.log('demo coaster not finished', done.why);
+    // the way back to the station, as autoFinish finds it on this map (searching for it takes a while on a phone)
+    const home = [['brake', 0, 0, 0, 2], ['s', 0, 0, 0, 3], ['l', 0, 0, 1], ['s', 0, 0, 0, 2], ['l', 0, 0, 1], ['s', 0, 0, 0, 11], ['l', -1, 0, 1], ['l', -1, 0, 1]];
+    let fits = true;
+    for (const [t, slope = 0, chain = 0, bank = 0, n = 1] of home) for (let i = 0; i < n && fits; i++) fits = addPiece(c, { t, slope, chain: !!chain, bank: !!bank }).ok;
+    if (!c.closed) {
+      const done = autoFinish(c);
+      if (!done.ok && typeof process !== 'undefined') console.log('demo coaster not finished', done.why);
+    }
     c.capacity = coasterCap(c);
     c.open = c.closed && c.sim.ok;
   }
   S.staff = { clean: 2, mech: 0, fun: 2 };
   S.open = true; S.fee = 5; S.rating = 800;
-  for (let i = 0; i < 1500; i++) tick(0.1);
   S.speed = 1;
+  demoLeft = DEMO_TICKS;
+  if (all) runDemo(Infinity);
+}
+/** Lets the demo park run on for at most about ms milliseconds of work; true once it is ready to be shown. */
+export function runDemo(ms) {
+  const end = performance.now() + ms;
+  while (demoLeft > 0) {
+    for (let i = 0; i < 20 && demoLeft > 0; i++, demoLeft--) tick(0.1);
+    if (performance.now() >= end) break;
+  }
+  return demoLeft <= 0;
 }
