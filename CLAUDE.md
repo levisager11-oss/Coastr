@@ -82,7 +82,11 @@ TOKI_KEY="$TOKI_KEY" node /tmp/toki-upload.mjs .
 ### How Toki shows the game (this has caused real bugs)
 
 - On a phone the game first appears in a **small box of about 390x291** points. The
-  `(max-height: 480px) and (max-width: 560px)` rules in `style.css` are for this.
+  `(max-height: 480px) and (max-width: 560px)` rules in `style.css` are for this. Test it inside an iframe of
+  that size from a page with `<meta name="viewport" content="width=device-width">` (without it a phone
+  emulation lays the page out 980 px wide), with real taps (`page.touchscreen.tap` at a control's centre).
+  There, with a tray open, `#notes` is under 100 px tall and the tip shrinks to one line without its buttons
+  (a container query on `#notes`), so the map stays free to build on.
 - In **fullscreen on a phone** Toki lays its own "Exit fullscreen" button over the game: 40x40,
   10 px from the top-right corner. Keep a 56x56 corner free of game controls. On phone layouts the
   first top row holds only numbers and every button sits in the second row; wider layouts get
@@ -362,6 +366,18 @@ Durable Object per room, at `wss://coastr-rooms.levisager.workers.dev` (`RELAY` 
   that moves (`clock`, `windmill`, `fountain`, `flag`, `torch`) must stay out of it.
 - Rides and stalls are still drawn as shapes every frame because they move; they are now the
   largest part of a frame.
+- Start-up: `index.html` preloads every module the game starts with (`modulepreload`), so a new module needs a
+  line there too. The menu shows first; the park behind it (`buildDemo(false)`, then `runDemo` in slices) and
+  the scenario thumbnails (`fillThumbs`) are made by the frame loop (`growDemo` in `main.js`), and the canvas
+  keeps the class `wait` (invisible) until the park is ready. `buildDemo()` alone still does it all at once
+  (Node). The demo coaster's way back to its station is written down in `demo.js` (`home`), as `autoFinish`
+  finds it; if the meadow map or the piece geometry changes and it no longer closes, `autoFinish` takes over.
+- Frame pacing (`frameGap` in `main.js`): the menu draws 30 frames a second; touch devices whose screen runs
+  faster than 60 Hz draw a park at most 60 times a second; computers follow their screen. Game time goes by
+  the clock, so the park runs the same at any rate. A paused park rests (`resting`): after 1.5 s without a
+  touch, key or mouse movement, with nothing in the values it watches changing, no frame is drawn, and after a
+  further second the loop sleeps and looks in four times a second (`wake()` restarts it). Never in a room. Anything
+  new that changes the picture of a paused park without input must change one of those values or call `wake()`.
 - Tried and dropped: keeping each ride as its own picture refreshed every few frames. Uploading the
   changed pictures cost more than drawing the rides.
 - `shots/*.png` were captured from the running game at 1280x720 (4.0: parks built with `buildPark` in `recpark.js`
