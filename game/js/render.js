@@ -5,6 +5,8 @@ import { posAt, trainDist, STATION_HEAD, CAR_LEN, endState, bankAt, corkAngle } 
 import { guestPos, queueLine } from './guests.js';
 import { darkness, trainsOf } from './sim.js';
 import * as SP from './sprites.js';
+import { setStage, setRich, bent } from './draw.js';
+import { crowdFrame, drawGuest, drawLitter, drawEmote } from './crowd.js';
 import { PIC, MOVES, paintScenery, moveScenery, setTuft } from './scenery.js';
 import { drawFxWorld, drawFxGlow, drawFxScreen, fxWet, fxSnow } from './fx.js';
 import { drawPiece, drawCar, stationRoof, setTrackDetail, coasterThumb, trackPictures, loopFarHalf } from './track.js';
@@ -35,7 +37,6 @@ function blit(ctx, cv, wx, wy) {
 const HW = 32, HH = 16, ZH = 16;
 const FONT = 'ui-rounded, "Segoe UI", system-ui, sans-serif';
 
-
 export function toWorld(px, py) {
   return [(px - view.w / 2) / cam.zoom + cam.x, (py - view.h / 2) / cam.zoom + cam.y];
 }
@@ -56,7 +57,7 @@ export function pickTile(px, py) {
 }
 export function objTop(o) {
   if (o.kind === 'coaster') return 3.3;
-  return o.kind === 'stall' ? 2.4 : RIDE_TOP[o.type] || 3;
+  return o.kind === 'stall' ? 3.2 : RIDE_TOP[o.type] || 3;
 }
 export function objCenter(o) {
   if (o.kind === 'coaster') {
@@ -116,161 +117,6 @@ export function pickThing(px, py) {
   return bc ? { kind: 'obj', id: bc.id } : null;
 }
 
-// ---------- guests ----------
-const HATS = ['#ef476f', '#ffd23f', '#06d6a0', '#3b8ed0', '#9b5de5'];
-// Guests are drawn from small pictures made once per look and pose (see drawGuest), sized to the screen.
-const GW = 18, GH = 28, GY = 23; // picture size and where the feet are, in world units
-const guestPics = new Map();
-let guestScale = 0, picUntil = 0;
-function guestBody(ctx, g, sx, sy, step, hop, cheer, sick, k) {
-  ctx.fillStyle = 'rgba(0,0,0,0.18)';
-  ctx.beginPath(); ctx.ellipse(sx, sy, 4.4 * k, 2.2 * k, 0, 0, 6.3); ctx.fill();
-  const bob = Math.abs(step) * 0.8 + hop;
-  const by = sy - bob;
-  // legs
-  ctx.strokeStyle = '#3d405b'; ctx.lineWidth = 1.9 * k; ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(sx - 1.4 * k, by - 4.5 * k); ctx.lineTo(sx - 1.4 * k - step * 1.5, sy - 0.5 - hop);
-  ctx.moveTo(sx + 1.4 * k, by - 4.5 * k); ctx.lineTo(sx + 1.4 * k + step * 1.5, sy - 0.5 - hop);
-  ctx.stroke();
-  // arms
-  ctx.strokeStyle = g.skin; ctx.lineWidth = 1.5 * k;
-  ctx.beginPath();
-  if (cheer) {
-    ctx.moveTo(sx - 3 * k, by - 9.5 * k); ctx.lineTo(sx - 5 * k, by - 14 * k);
-    ctx.moveTo(sx + 3 * k, by - 9.5 * k); ctx.lineTo(sx + 5 * k, by - 14 * k);
-  } else {
-    ctx.moveTo(sx - 3.1 * k, by - 9.6 * k); ctx.lineTo(sx - 3.6 * k + step * 1.2, by - 5.4 * k);
-    ctx.moveTo(sx + 3.1 * k, by - 9.6 * k); ctx.lineTo(sx + 3.6 * k - step * 1.2, by - 5.4 * k);
-  }
-  ctx.stroke();
-  // body
-  ctx.fillStyle = g.shirt;
-  ctx.beginPath(); ctx.roundRect(sx - 3 * k, by - 11 * k, 6 * k, 7.4 * k, 2.2 * k); ctx.fill();
-  ctx.strokeStyle = 'rgba(30,20,50,0.4)'; ctx.lineWidth = 0.7; ctx.stroke();
-  // head
-  const hy = by - 13.8 * k;
-  ctx.fillStyle = sick ? '#9fcf6a' : g.skin;
-  ctx.beginPath(); ctx.arc(sx, hy, 3.1 * k, 0, 6.3); ctx.fill();
-  ctx.fillStyle = g.hair;
-  ctx.beginPath(); ctx.arc(sx, hy - 0.6 * k, 3.1 * k, Math.PI, 0); ctx.fill();
-  if (g.hat) {
-    ctx.fillStyle = HATS[g.hat - 1];
-    ctx.beginPath(); ctx.arc(sx, hy - 1.2 * k, 3.3 * k, Math.PI, 0); ctx.fill();
-    ctx.fillRect(sx - 1 * k, hy - 1.9 * k, 5.6 * k, 1.3 * k);
-  }
-}
-function drawGuest(ctx, g, sx, sy, sel, time, rain) {
-  const walking = g.st === 'walk';
-  const step = walking ? Math.sin(g.walk) : 0;
-  const k = g.id % 7 === 0 ? 0.82 : 1; // some guests are children
-  if (sel) {
-    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.ellipse(sx, sy, 8, 4, 0, 0, 6.3); ctx.stroke();
-  }
-  if (!fine) {
-    // far away a guest is just a shirt and a head
-    ctx.fillStyle = 'rgba(0,0,0,0.18)';
-    ctx.beginPath(); ctx.ellipse(sx, sy, 4.4 * k, 2.2 * k, 0, 0, 6.3); ctx.fill();
-    ctx.fillStyle = g.shirt; ctx.fillRect(sx - 3 * k, sy - 11 * k, 6 * k, 10 * k);
-    ctx.fillStyle = g.skin; ctx.beginPath(); ctx.arc(sx, sy - 13.8 * k, 3.1 * k, 0, 6.3); ctx.fill();
-    return;
-  }
-  const cheer = g.emT > 1.6 && (g.em === 'star' || g.em === 'smile');
-  const hop = cheer ? Math.abs(Math.sin((g.emT - 1.6) * 8)) * 3 : 0;
-  const bob = Math.abs(step) * 0.8 + hop;
-  const by = sy - bob, hy = by - 13.8 * k;
-  if (guestScale) {
-    // a ready-made picture of this guest in the nearest of a few poses
-    const sq = Math.round(step * 3), hq = Math.round(hop), sick = g.nausea > 70 ? 1 : 0;
-    if (g.lookHat !== g.hat || !g.look) { g.lookHat = g.hat; g.look = g.shirt + g.skin + g.hair + (g.hat || 0) + k; }
-    let poses = guestPics.get(g.look);
-    if (!poses) { if (guestPics.size > 700) guestPics.clear(); poses = []; guestPics.set(g.look, poses); }
-    const pi = sq + 3 + 7 * hq + 28 * (cheer ? 1 : 0) + 56 * sick;
-    let cv = poses[pi];
-    if (!cv && performance.now() < picUntil) {
-      const s = guestScale;
-      cv = poses[pi] = document.createElement('canvas');
-      cv.width = Math.ceil(GW * s); cv.height = Math.ceil(GH * s);
-      const gc = cv.getContext('2d');
-      gc.setTransform(s, 0, 0, s, 0, 0);
-      guestBody(gc, g, GW / 2, GY, sq / 3, hq, cheer, sick, k);
-    }
-    if (!cv) guestBody(ctx, g, sx, sy, step, hop, cheer, g.nausea > 70, k);
-    else if (guestScale === px.a) blit(ctx, cv, sx - GW / 2, sy - GY); else ctx.drawImage(cv, sx - GW / 2, sy - GY, GW, GH);
-  } else guestBody(ctx, g, sx, sy, step, hop, cheer, g.nausea > 70, k);
-  if (g.crew) { crewKit(ctx, g, sx, by, sy, hy, time); return; }
-  if (g.gift) {
-    const cols = ['#ef476f', '#ffd23f', '#06d6a0', '#3b8ed0', '#9b5de5'];
-    const bx = sx + 5 + Math.sin(g.walk * 0.3 + time) * 1.2, byy = sy - 27 - bob;
-    ctx.strokeStyle = 'rgba(60,60,60,0.6)'; ctx.lineWidth = 0.6;
-    ctx.beginPath(); ctx.moveTo(sx + 3, by - 8); ctx.lineTo(bx, byy + 4); ctx.stroke();
-    ctx.fillStyle = cols[g.gift - 1];
-    ctx.beginPath(); ctx.ellipse(bx, byy, 3.5, 4.3, 0, 0, 6.3); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.55)';
-    ctx.beginPath(); ctx.ellipse(bx - 1.1, byy - 1.4, 1, 1.4, 0, 0, 6.3); ctx.fill();
-  } else if (rain && g.id % 3) {
-    const uy = hy - 6.5 * k;
-    ctx.strokeStyle = '#5b4636'; ctx.lineWidth = 0.9;
-    ctx.beginPath(); ctx.moveTo(sx + 2.5, by - 7 * k); ctx.lineTo(sx + 2.5, uy); ctx.stroke();
-    ctx.fillStyle = HATS[g.id % 5];
-    ctx.beginPath(); ctx.ellipse(sx + 2.5, uy, 7.5, 3.4, 0, Math.PI, 0); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.35)';
-    ctx.beginPath(); ctx.ellipse(sx + 2.5, uy, 2.6, 3.4, 0, Math.PI, 0); ctx.fill();
-  }
-}
-// What marks out the staff: a handyman's broom, a mechanic's toolbox and spanner, an entertainer's bear ears and balloons.
-function crewKit(ctx, g, sx, by, sy, hy, time) {
-  const work = g.st === 'work';
-  ctx.lineCap = 'round';
-  if (g.crew === 'clean') {
-    const sw = work ? Math.sin(g.walk) * 4 : 0, bx = sx + 6 + sw;
-    ctx.strokeStyle = '#8a5a35'; ctx.lineWidth = 1.3;
-    ctx.beginPath(); ctx.moveTo(sx + 3.4, by - 8); ctx.lineTo(bx, sy - 1.5); ctx.stroke();
-    ctx.fillStyle = '#ffd23f';
-    ctx.beginPath(); ctx.moveTo(bx - 2.6, sy - 2.4); ctx.lineTo(bx + 2.6, sy - 2.4); ctx.lineTo(bx + 3.4, sy + 1); ctx.lineTo(bx - 3.4, sy + 1); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#ffffff'; ctx.fillRect(sx - 3, by - 7.4, 6, 1.5);
-  } else if (g.crew === 'mech') {
-    ctx.fillStyle = '#ffd23f'; ctx.fillRect(sx - 3, by - 7.4, 6, 1.5);
-    if (work) {
-      const a = Math.sin(g.walk) * 0.7 - 0.9, wx = sx + 3.2 + Math.cos(a) * 6, wy = by - 9 + Math.sin(a) * 6;
-      ctx.strokeStyle = '#c9d1de'; ctx.lineWidth = 1.8;
-      ctx.beginPath(); ctx.moveTo(sx + 3.2, by - 9); ctx.lineTo(wx, wy); ctx.stroke();
-      ctx.fillStyle = '#ffd23f';
-      for (let k = 0; k < 3; k++) { const ph = (time * 2.3 + k / 3) % 1, an = k * 2.1 + ph; ctx.fillRect(wx + Math.cos(an) * ph * 7 - 0.8, wy + Math.sin(an) * ph * 7 - 0.8, 1.6, 1.6); }
-    } else {
-      ctx.fillStyle = '#d63a5f'; ctx.fillRect(sx + 2.6, by - 4.4, 5.2, 3.6);
-      ctx.strokeStyle = '#2b2d42'; ctx.lineWidth = 0.9;
-      ctx.beginPath(); ctx.moveTo(sx + 3.8, by - 4.4); ctx.lineTo(sx + 3.8, by - 5.8); ctx.lineTo(sx + 6.6, by - 5.8); ctx.lineTo(sx + 6.6, by - 4.4); ctx.stroke();
-    }
-  } else {
-    ctx.fillStyle = '#c98b5a';
-    ctx.beginPath(); ctx.arc(sx - 2.6, hy - 2.8, 1.7, 0, 6.3); ctx.arc(sx + 2.6, hy - 2.8, 1.7, 0, 6.3); ctx.fill();
-    ctx.fillStyle = '#ef476f';
-    ctx.beginPath(); ctx.moveTo(sx, by - 10.2); ctx.lineTo(sx - 2.4, by - 11.6); ctx.lineTo(sx - 2.4, by - 8.8); ctx.closePath(); ctx.moveTo(sx, by - 10.2); ctx.lineTo(sx + 2.4, by - 11.6); ctx.lineTo(sx + 2.4, by - 8.8); ctx.closePath(); ctx.fill();
-    const cols = ['#ef476f', '#3b8ed0', '#06d6a0'];
-    ctx.strokeStyle = 'rgba(60,60,60,0.6)'; ctx.lineWidth = 0.6;
-    for (let k = 0; k < 3; k++) {
-      const bx = sx + 4 + k * 3.4 + Math.sin(g.walk * 0.3 + time + k) * 1.1, byy = hy - 13 - (k === 1 ? 3 : 0);
-      ctx.beginPath(); ctx.moveTo(sx + 3.2, by - 8); ctx.lineTo(bx, byy + 4); ctx.stroke();
-      ctx.fillStyle = cols[k];
-      ctx.beginPath(); ctx.ellipse(bx, byy, 3, 3.8, 0, 0, 6.3); ctx.fill();
-    }
-  }
-}
-// Litter on a path: a few scraps, more of them the worse it is.
-const TRASH = ['#ffffff', '#ffd23f', '#ef476f', '#8ed1fc', '#f4e3c0', '#c9d1de'];
-function drawLitter(ctx, x, y, i, l) {
-  const z = walkH(i);
-  for (let k = 0; k < l * 2; k++) {
-    const u = 0.14 + hash(x * 7 + k, y * 3 + k * 5) * 0.72, v = 0.14 + hash(y * 11 + k * 3, x + k) * 0.72;
-    const px0 = isoX(x + u, y + v), py0 = isoY(x + u, y + v, z);
-    ctx.fillStyle = TRASH[(x * 3 + y * 5 + k) % 6];
-    if (k % 3 === 0) { ctx.beginPath(); ctx.moveTo(px0 - 2.2, py0); ctx.lineTo(px0 - 0.4, py0 - 2); ctx.lineTo(px0 + 2.2, py0 - 0.6); ctx.lineTo(px0 + 0.8, py0 + 1.4); ctx.closePath(); ctx.fill(); }
-    else if (k % 3 === 1) ctx.fillRect(px0 - 1.3, py0 - 2.6, 2.6, 3.2);
-    else { ctx.beginPath(); ctx.ellipse(px0, py0, 2.4, 1.3, 0.5, 0, 6.3); ctx.fill(); }
-  }
-}
 // A spanner on the badge of a ride that has broken down.
 function spanner(ctx, x, y, s) {
   ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.4 * s; ctx.lineCap = 'round';
@@ -278,45 +124,6 @@ function spanner(ctx, x, y, s) {
   ctx.lineWidth = 1.8 * s;
   ctx.beginPath(); ctx.arc(x + 2.8 * s, y - 2.8 * s, 2.3 * s, 0.25 * Math.PI, 1.25 * Math.PI, true); ctx.stroke();
 }
-// The little bubble over a guest who just thought something.
-function drawEmote(ctx, kind, x, y, a) {
-  ctx.globalAlpha = a;
-  ctx.fillStyle = '#fff'; ctx.strokeStyle = 'rgba(40,28,64,0.35)'; ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.arc(x, y, 7.2, 0, 6.3); ctx.fill(); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(x - 2, y + 6.4); ctx.lineTo(x, y + 10); ctx.lineTo(x + 2.4, y + 6.2); ctx.fill();
-  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  const face = (col, mouth) => {
-    ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, 5, 0, 6.3); ctx.fill();
-    ctx.fillStyle = '#2b2d42';
-    ctx.beginPath(); ctx.arc(x - 1.8, y - 1.2, 0.8, 0, 6.3); ctx.arc(x + 1.8, y - 1.2, 0.8, 0, 6.3); ctx.fill();
-    ctx.strokeStyle = '#2b2d42'; ctx.lineWidth = 1;
-    ctx.beginPath();
-    if (mouth > 0) ctx.arc(x, y + 0.6, 2.4, 0.15 * Math.PI, 0.85 * Math.PI);
-    else if (mouth < 0) ctx.arc(x, y + 3.6, 2.2, 1.2 * Math.PI, 1.8 * Math.PI);
-    else { ctx.moveTo(x - 2, y + 2.2); ctx.lineTo(x + 2, y + 2.2); }
-    ctx.stroke();
-  };
-  if (kind === 'smile') face('#ffd23f', 1);
-  else if (kind === 'sick') face('#9fcf6a', -1);
-  else if (kind === 'angry') face('#ef6a6a', -1);
-  else if (kind === 'bored') face('#cfd6e3', 0);
-  else if (kind === 'heart') {
-    ctx.fillStyle = '#ef476f';
-    ctx.beginPath(); ctx.moveTo(x, y + 4); ctx.bezierCurveTo(x - 7, y - 1, x - 3, y - 6, x, y - 2); ctx.bezierCurveTo(x + 3, y - 6, x + 7, y - 1, x, y + 4); ctx.fill();
-  } else if (kind === 'star') {
-    ctx.fillStyle = '#ffb703';
-    ctx.beginPath();
-    for (let k = 0; k < 10; k++) { const r = k % 2 ? 2.2 : 5, an = -Math.PI / 2 + (k * Math.PI) / 5; ctx.lineTo(x + Math.cos(an) * r, y + Math.sin(an) * r); }
-    ctx.closePath(); ctx.fill();
-  } else {
-    const txt = kind === 'money' ? '$' : kind === 'zzz' ? 'z' : kind === 'clock' ? '…' : '!';
-    ctx.fillStyle = kind === 'money' ? '#d63a5f' : kind === 'zzz' ? '#3b8ed0' : '#f78c1f';
-    ctx.font = `900 10px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(txt, x, y + 0.5);
-  }
-  ctx.globalAlpha = 1;
-}
-
 // ---------- the frame ----------
 let buckets = new Map();
 const tp = {};
@@ -380,6 +187,7 @@ function drawLoop(ctx, c, pi, wx0, wx1, wy0, wy1) {
   }
 }
 const bigRide = (id) => { const o = S.objs[id]; return !!o && (o.w > 1 || o.h > 1); };
+let picUntil = 0; // until when this frame may make new pictures
 let ui0 = { editing: 0 };
 let lastZoom = 0, steady = 0; // frames since the zoom last changed
 const again = [], row = [];
@@ -410,11 +218,8 @@ export function render(ctx, time, ui) {
   picUntil = performance.now() + 3; // time this frame may spend making new pictures
   trackPictures(look.pics === false ? 99 : A, steady >= 2, px, picUntil);
   if (steady >= 2 || !stampScale) stampScale = Math.min(A, 5.2);
-  if (typeof document === 'undefined' || z * dpr > 3 || look.pics === false) { guestScale = 0; guestPics.clear(); }
-  else if (steady >= 2 || !guestScale) {
-    const gs = A;
-    if (gs !== guestScale) { guestScale = gs; guestPics.clear(); }
-  }
+  setStage(ctx, px, stampScale, picUntil); setRich(look.q < 3);
+  crowdFrame(px, stampScale, picUntil);
   clearLights(); emotes.length = 0; flashes.length = 0;
 
   // dynamic things go into per-tile buckets so they sort with the scenery
@@ -568,8 +373,8 @@ export function render(ctx, time, ui) {
         if (e.car) drawCar(ctx, e.c, e);
         else {
           const gx = isoX(e.x, e.y), gy = isoY(e.x, e.y, e.z);
-          drawGuest(ctx, e.g, gx, gy, sel && sel.kind === 'guest' && sel.id === e.g.id, time, rain);
-          if (e.g.emT > 0 && fine) emotes.push(e.g.em, gx, gy - 27, Math.min(1, e.g.emT * 2));
+          drawGuest(ctx, e.g, gx, gy, sel && sel.kind === 'guest' && sel.id === e.g.id, time, rain, fine);
+          if (e.g.emT > 0 && fine) emotes.push(e.g.em, gx, gy - 29, e.g.emT);
         }
       }
     }
@@ -580,14 +385,15 @@ export function render(ctx, time, ui) {
     }
   };
   const drawObj = (o) => {
-    const ox = isoX(o.x + o.w / 2, o.y + o.h / 2), oy = isoY(o.x + o.w / 2, o.y + o.h / 2, o.z);
+    // on a whole device pixel, so what is kept as a picture and what is drawn on top of it fit together exactly
+    const ox = (Math.round(isoX(o.x + o.w / 2, o.y + o.h / 2) * px.a + px.e) - px.e) / px.a, oy = (Math.round(isoY(o.x + o.w / 2, o.y + o.h / 2, o.z) * px.a + px.f) - px.f) / px.a;
     // a new building pops up with a little bounce
     const age = o.pop ? time - o.pop : 9;
     const squash = age < 0.45 ? 1 + Math.sin((age / 0.45) * Math.PI) * 0.16 * (1 - age / 0.45) - (age < 0.12 ? (0.12 - age) * 2.5 : 0) : 1;
-    if (squash !== 1) { ctx.save(); ctx.translate(ox, oy); ctx.scale(2 - squash, squash); ctx.translate(-ox, -oy); }
+    if (squash !== 1) { bent(true); ctx.save(); ctx.translate(ox, oy); ctx.scale(2 - squash, squash); ctx.translate(-ox, -oy); }
     setOrigin(ox, oy);
     if (o.kind === 'ride') drawRide(ctx, o, time); else drawStall(ctx, o, time);
-    if (squash !== 1) ctx.restore();
+    if (squash !== 1) { ctx.restore(); bent(false); }
     if (dark > 0.05 && o.open) {
       const run = o.spin || 0, w = o.w + o.h;
       if (o.kind === 'ride') {
