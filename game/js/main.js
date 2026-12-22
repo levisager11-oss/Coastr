@@ -265,7 +265,7 @@ function buildMenu() {
     <div class="m-row m-foot">${all.length ? `<button class="btn yellow" data-m="parks">${icon('folder')}${t('m_parks')}<small>${all.length}/${MAX_PARKS}</small></button>` : ''}
       <button class="btn blue" data-m="join">${icon('people')}<span class="lg">${t('mp_join')}</span><span class="sh">${t('mp_join_short')}</span></button>${canBrowse() ? `<button class="btn green" data-m="shared">${icon('world')}${t('m_shared')}</button>` : ''}
       <button class="btn" data-m="lang" aria-label="${t('lang_name')}">${icon('globe')}<span class="lg">${t('lang_name')}</span><span class="sh">${lang.toUpperCase()}</span></button>
-      ${round('help', 'help', t('m_help'))}${round('music', 'music', t('s_music') + ': ' + t(audio.music ? 'on' : 'off'), !audio.music)}${round('sfx', 'sound', t('s_sfx') + ': ' + t(audio.sfx ? 'on' : 'off'), !audio.sfx)}
+      <span class="m-ic">${round('help', 'help', t('m_help'))}${round('music', 'music', t('s_music') + ': ' + t(audio.music ? 'on' : 'off'), !audio.music)}${round('sfx', 'sound', t('s_sfx') + ': ' + t(audio.sfx ? 'on' : 'off'), !audio.sfx)}</span>
     </div></div>`;
 }
 /** The list of saved parks: play, rename, copy or delete each one. */
