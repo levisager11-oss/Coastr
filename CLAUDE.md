@@ -364,7 +364,8 @@ Durable Object per room, at `wss://coastr-rooms.levisager.workers.dev` (`RELAY` 
   track only the shadows (`reshade`). While the camera moves, the next picture is prepared ahead of it over a few frames: `job`
   copies what the present picture already shows and `paintOn` paints only the strips that come into view, more of them per
   frame the faster the camera is; `settle` makes the browser paint each slice at once. A moved picture must equal a freshly
-  painted one point for point. Only tiles in `covers` (higher than ground just behind them, with something behind that could
+  painted one point for point. While the zoom changes the old picture is stretched (`plain` stands in beyond its
+  edges); only a long, slow zoom gets a new one meanwhile, and film mode never shows unfinished ground (`filming`). Only tiles in `covers` (higher than ground just behind them, with something behind that could
   stick out) are drawn again in order every frame (`tilesAgain`). What moves on the water is drawn live (`ripple` in
   `render.js`, `life.js`).
 - `look.q` (0 to 3) lowers the drawing resolution and drops small details; `tuneQuality` in `main.js` sets it from measured

@@ -965,7 +965,11 @@ function settle(cv) {
  * v = {w, h, dpr}, cam = {x, y, zoom}, px = the frame's place on screen, steady = frames since the zoom last changed,
  * lit = lamps are on, sun = how strong the sun's shadows are (0 to 1).
  */
-const was = [0, 0]; // where the camera was a frame ago
+const was = [0, 0, 0]; // where the camera was a frame ago, and its zoom
+let drift = 0; // for how many frames the zoom has been changing slowly
+let bare = 0, wait = 6; // for how many frames of a slow zoom there has been ground beyond the picture, and how many are all right
+/** For films (record.js): never show unfinished ground, however long a frame takes. */
+export function filming() { wait = 0; }
 export function groundFrame(ctx, v, cam, px, steady, lit, sun) {
   const TH = themeOf(S.theme), z = cam.zoom, A = px.a;
   if (!TH.name) for (const k in THEMES) THEMES[k].name = k;
@@ -984,7 +988,18 @@ export function groundFrame(ctx, v, cam, px, steady, lit, sun) {
       if (!next || !same(next) || !fits(next)) next = job(TH, W, H, z, v.dpr, cam.x, cam.y, lit);
       paintOn(next, next.tiles / 11); settle(next.cv); settle(next.sh);
       if (next.done) swap(next);
-    } else next = null;
+    } else {
+      // A long, slow zoom: before the old picture runs out at the edges or gets too coarse, one for the zoom of this moment is
+      // painted over a few frames. (A pinch is over before that would help, and has to stay light.)
+      const room = (j) => Math.min((j.w / 2 / j.z - Math.abs(cam.x - j.cx)) * z - v.w / 2, (j.h / 2 / j.z - Math.abs(cam.y - j.cy)) * z - v.h / 2);
+      if (next && (next.TH !== TH || next.w !== W || next.h !== H || next.dpr !== v.dpr || next.lit !== lit || room(next) < 0)) next = null;
+      drift = Math.abs(z / was[2] - 1) < 0.004 || !wait ? drift + 1 : 0;
+      const slow = drift > 20 || !wait;
+      bare = slow && room(cur) < 0 ? bare + 1 : 0;
+      if (bare > wait) { now(); bare = 0; } // (the park changes all the time as well, so none gets finished)
+      else if (!next && slow && (room(cur) < spareRoom * 0.45 || z / cur.z > 1.6 || cur.lit !== lit)) next = job(TH, W, H, z, v.dpr, cam.x, cam.y, lit);
+      else if (next) { paintOn(next, next.tiles / 12); settle(next.cv); settle(next.sh); if (next.done) swap(next); }
+    }
   } else if (!fits(cur)) {
     // the next picture takes over if it is ready; otherwise one is drawn now, in one go
     if (next && next.done && same(next) && fits(next)) swap(next); else now(cur);
@@ -1007,7 +1022,7 @@ export function groundFrame(ctx, v, cam, px, steady, lit, sun) {
       else if (next.done && dNew > dOld + (q * 0.3) / z) { spare = next; next = null; } // the camera turned back
     }
   }
-  was[0] = cam.x; was[1] = cam.y;
+  was[0] = cam.x; was[1] = cam.y; was[2] = z;
   // copy it
   const j = cur, k = A / j.A, cw = ctx.canvas.width, chh = ctx.canvas.height, X = px.e - j.E * k, Y = px.f - j.F * k;
   sunny(j, sun);
