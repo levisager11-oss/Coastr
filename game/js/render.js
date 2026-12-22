@@ -5,16 +5,16 @@ import { posAt, trainDist, STATION_HEAD, CAR_LEN, endState, bankAt, corkAngle } 
 import { guestPos, queueLine } from './guests.js';
 import { darkness, trainsOf } from './sim.js';
 import * as SP from './sprites.js';
-import { setStage, setRich, bent } from './draw.js';
+import { setStage, setRich, bent, canMake, make } from './draw.js';
 import { BOX } from './boxes.js';
 import { crowdFrame, drawGuest, drawLitter, drawEmote } from './crowd.js';
 import { PIC, MOVES, paintScenery, moveScenery, setTuft } from './scenery.js';
 import { drawFxWorld, drawFxGlow, drawFxScreen, fxWet, fxSnow } from './fx.js';
-import { drawPiece, drawCar, stationRoof, setTrackDetail, coasterThumb, trackPictures, loopFarHalf } from './track.js';
+import { drawPiece, drawCar, stationRoof, setTrackDetail, coasterThumb, trackPictures, loopFarHalf, lit } from './track.js';
 import { isoX, isoY, heff, shade, rectPath } from './iso.js';
 import { themeOf, QUEUE, hash, SEA, groundFrame, tilesAgain, covers, cliffDrop, setShapes } from './land.js';
 import { solidsOf } from './cast.js';
-import { clearLights, pool, halo, drawLight, RIDE_GLOW, WARM, COOL, PINK, FIRE } from './light.js';
+import { clearLights, pool, halo, drawLight, RIDE_GLOW, TRACK_GLOW, WARM, COOL, PINK, FIRE } from './light.js';
 import { room, COLORS, playerName } from './net.js';
 
 export { isoX, isoY, shade, drawPiece, coasterThumb, themeOf };
@@ -178,6 +178,7 @@ function drawLoop(ctx, c, pi, wx0, wx1, wy0, wy1) {
   if (X < wx0 - 110 || X > wx1 + 110 || Y - 150 > wy1 || Y + 50 < wy0) return;
   const alpha = ui0.editing && ui0.editing !== c.id ? 0.85 : undefined;
   const lc = loopCars.get(c.id * 1024 + pi), far = loopFarHalf(c, pi);
+  if (dark0 > 0.05 && lit(c)) { const col = TRACK_GLOW[c.ctype] ?? WARM; pool(X, Y - 44, 74, col, 0.7, 1); halo(X, Y - 46, 70, col, 0.16); }
   for (let h = 0; h < 2; h++) {
     drawPiece(ctx, c, pi, alpha, undefined, h);
     const cars = lc && lc[h ? 1 - far : far];
@@ -188,8 +189,7 @@ function drawLoop(ctx, c, pi, wx0, wx1, wy0, wy1) {
   }
 }
 const bigRide = (id) => { const o = S.objs[id]; return !!o && (o.w > 1 || o.h > 1); };
-let picUntil = 0; // until when this frame may make new pictures
-let ui0 = { editing: 0 };
+let ui0 = { editing: 0 }, dark0 = 0;
 let lastZoom = 0, steady = 0; // frames since the zoom last changed
 const again = [], row = [];
 
@@ -198,6 +198,7 @@ export function render(ctx, time, ui) {
   const { w, h, dpr } = view, z = cam.zoom, TH = themeOf(S.theme);
   if (S.theme !== stampTheme) { stampTheme = S.theme; stamps.clear(); setTuft(TH.tuft === '#5aa83d' ? '#3d9a47' : TH.tuft); }
   const dark = look.dark !== null && look.dark !== undefined ? look.dark : look.night ? darkness() : 0;
+  dark0 = dark;
   if (SP.setNight) SP.setNight(dark);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const detail = z >= 0.6 && look.q < 2;
@@ -216,11 +217,10 @@ export function render(ctx, time, ui) {
   const wy0 = cam.y - h / 2 / z - 48, wy1 = cam.y + h / 2 / z;
   const rain = fxWet() > 0.5;
   const sway = look.q < 1 && z >= 1.25; // close up the trees sway a little
-  picUntil = performance.now() + 3; // time this frame may spend making new pictures
-  trackPictures(look.pics === false ? 99 : A, steady >= 2, px, picUntil);
+  trackPictures(look.pics === false ? 99 : A, steady >= 2, px);
   if (steady >= 2 || !stampScale) stampScale = Math.min(A, 5.2);
-  setStage(ctx, px, stampScale, picUntil); setRich(look.q < 3);
-  crowdFrame(px, stampScale, picUntil);
+  setStage(ctx, px, stampScale, 3); setRich(look.q < 1, look.q < 3);
+  crowdFrame(px, stampScale);
   clearLights(); emotes.length = 0; flashes.length = 0;
 
   // dynamic things go into per-tile buckets so they sort with the scenery
@@ -281,6 +281,7 @@ export function render(ctx, time, ui) {
       if (c.runs) for (const r of c.runs) { trains.push(r.t, r.riders.length, 1); if (r.t > sm.T - 3.2) arriving = true; }
       if (!arriving && (!c.runs || c.runs.length < trainsOf(c) || !c.runs.length)) trains.push(0, 0, 0);
     }
+    const per = Math.ceil(T.cap / (T.kind === 'train' ? T.cars - 1 : T.cars)); // seats in a car
     for (let q = 0; q < trains.length; q += 3) {
       const moving = trains[q + 2] === 1, head = moving ? trainDist(sm, trains[q]) : STATION_HEAD;
       let riders = trains[q + 1];
@@ -304,14 +305,14 @@ export function render(ctx, time, ui) {
         const v = sm.v[Math.min(sm.segs, tp.k)] || 0, engine = T.kind === 'train' && j === 0;
         const car = {
           car: 1, c, x: tp.x, y: tp.y, z: tp.z, tx: tp.tx, ty: tp.ty, tz: tp.tz, sx, sy, sz, d: tp.x + tp.y + 0.01,
-          riders: engine ? 0 : Math.max(0, Math.min(2, riders)), first: j === 0, last: j === T.cars - 1, n: T.cars, j, time, v: moving ? v : 0,
+          riders: engine ? 0 : Math.max(0, Math.min(per, riders)), first: j === 0, last: j === T.cars - 1, n: T.cars, j, time, v: moving ? v : 0,
           fun: moving && v > 9 && !isPlat(p) && !p.chain ? 1 : 0,
           // a boat throws up spray while it is still fast on level water
           wet: wetRide(c.ctype) && moving && v > 5.5 && !p.chain && p.h0 === p.h1 ? Math.min(1, (v - 5.5) / 4) : 0,
           // a spinning car turns as it goes, more on the way down; it stands still in the station
           spin: T.spin ? dist * 0.45 + Math.sin(dist * 0.11 + j * 1.3) * 1.6 + j * 1.9 : 0,
         };
-        if (!engine) riders -= 2;
+        if (!engine) riders -= per;
         // the on-ride camera flashes as the middle of the train goes by
         if (p.t === 'photo' && moving && j === 1 && Math.abs(tp.u - 0.5) < 0.22) flashes.push(isoX(tp.x, tp.y), isoY(tp.x, tp.y, tp.z + 1.2));
         if (p.t === 'loop') {
@@ -359,7 +360,7 @@ export function render(ctx, time, ui) {
         if (isPlat(p)) {
           (roofs || (roofs = [])).push(c, p);
           if (dark > 0.05) pool(sx, sy + 6, 62, WARM, 0.7, 0.7);
-        }
+        } else if (dark > 0.05 && lit(c) && TRACK_GLOW[c.ctype] !== undefined) pool(sx, isoY(x + 0.5, y + 0.5, (p.h0 + p.h1) / 2), 40, TRACK_GLOW[c.ctype], 0.62, 0.62);
       }
     }
     const oid = S.occ[i];
@@ -379,7 +380,7 @@ export function render(ctx, time, ui) {
         }
       }
     }
-    if (roofs) for (let k = 0; k < roofs.length; k += 2) stationRoof(ctx, roofs[k], roofs[k + 1]);
+    if (roofs) for (let k = 0; k < roofs.length; k += 2) stationRoof(ctx, roofs[k], roofs[k + 1], time);
     if (x === S.ent.x && y === S.ent.y) {
       drawEntrance(ctx, x, y, he, time);
       if (dark > 0.05) pool(sx, sy, 96, WARM, 0.9, 0.7);
@@ -477,13 +478,13 @@ function pictureOf(code, hsh, lit, nb) {
   const b = Math.min(3, (hsh * 4) | 0), key = ((code * 4 + b) * 2 + (lit && LIT[code] ? 1 : 0)) * 16 + (nb || 0);
   let c = stamps.get(key);
   // a picture of the wrong size will do for a moment: only so many are made in one frame
-  if (!c || (c.s !== stampScale && performance.now() < picUntil)) {
+  if (!c || (c.s !== stampScale && canMake())) {
     const s = stampScale || 1, cv = c ? c.cv : document.createElement('canvas'), B = BOX['scn-' + SCENERY[code].id] || [PIC.x, PIC.y, PIC.w - PIC.x, PIC.h - PIC.y];
     const dx = Math.ceil(B[0] * s) + 1, dy = Math.ceil(B[1] * s) + 1;
     cv.width = dx + Math.ceil(B[2] * s) + 1; cv.height = dy + Math.ceil(B[3] * s) + 1;
     const g = cv.getContext('2d');
     g.setTransform(s, 0, 0, s, dx, dy);
-    paintScenery(g, code, 0, 0, (b + 0.5) / 4, nb, s);
+    make(() => paintScenery(g, code, 0, 0, (b + 0.5) / 4, nb, s));
     c = { cv, s, dx, dy };
     stamps.set(key, c);
   }

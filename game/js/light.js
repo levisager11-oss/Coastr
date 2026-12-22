@@ -8,6 +8,8 @@ export const RIDE_GLOW = {
   carousel: WARM, castle: GOLD, teacups: TEAL, ferris: PINK, swing: GOLD, pirate: FIRE, bumper: COOL, haunted: GREEN, drop: PINK, slide: WARM, maze: GREEN, tower: TEAL,
   octopus: VIOLET, tumbler: PINK, slingshot: GOLD, planes: COOL, minigolf: GREEN, funhouse: PINK, cinema: VIOLET, pendulum: VIOLET, darkride: VIOLET, starwheel: GOLD, loopring: TEAL,
 };
+// ... and the bulbs along each kind of track
+export const TRACK_GLOW = { mini: GOLD, mouse: COOL, wood: WARM, spin: TEAL, steel: PINK, launch: TEAL, hyper: GOLD, flume: WARM, aqua: COOL };
 const lights = []; // x, y, radius across, radius down, colour, strength
 const halos = []; // x, y, radius, colour, strength
 export function clearLights() { lights.length = 0; halos.length = 0; }

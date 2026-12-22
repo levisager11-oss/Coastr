@@ -4,18 +4,18 @@ import { walkH } from './world.js';
 import { isoX, isoY, shade } from './iso.js';
 import { hash } from './land.js';
 import { lookOf, paintWalker } from './people.js';
-import { ball, bulge, bent, stillAt, INK, INK2, PI, TAU } from './draw.js';
+import { ball, bulge, bent, stillAt, canMake, make, INK, INK2, PI, TAU } from './draw.js';
 
 const HATS = ['#ef476f', '#ffd23f', '#06d6a0', '#3b8ed0', '#9b5de5'];
 // one step picture: how far it reaches from the feet, in world pixels
 const L = 7.5, R = 7.5, T = 24, B = 3.4, STEPS = 9; // eight phases of a step, and standing still
 const strips = new Map();
 const ROOM = 15e6; // pixels all strips together may have
-let held = 0, scale = 0, until = 0, frame = 0, A = 1, E = 0, F = 0;
+let held = 0, scale = 0, frame = 0, A = 1, E = 0, F = 0;
 
-/** Once per frame: px places the world, s is the scale pictures are made at, end the moment to stop making them. */
-export function crowdFrame(px, s, end) {
-  A = px.a; E = px.e; F = px.f; scale = s; until = end; frame++;
+/** Once per frame: px places the world, s is the scale pictures are made at. */
+export function crowdFrame(px, s) {
+  A = px.a; E = px.e; F = px.f; scale = s; frame++;
   if (held > ROOM) {
     const old = [...strips.entries()].filter(([, c]) => c.used < frame - 30).sort((p, q) => p[1].used - q[1].used);
     for (const [k, c] of old) { if (held < ROOM * 0.75) break; held -= c.cv.width * c.cv.height; strips.delete(k); }
@@ -33,7 +33,7 @@ function paintCell(g, w, look, k, view, ph, pose) {
 function person(ctx, w, sx, sy, k, view, ph, pose) {
   const cell = ph < 0 ? 8 : ph, key = w.lookKey + view + (pose ? 'p' + pose : '');
   let c = strips.get(key);
-  if (!c || (c.s !== scale && performance.now() < until)) {
+  if (!c || (c.s !== scale && canMake())) {
     if (c) held -= c.cv.width * c.cv.height;
     const cv = c ? c.cv : document.createElement('canvas'), s = scale;
     const cw = Math.ceil((L + R) * s), ch = Math.ceil((T + B) * s);
@@ -44,10 +44,10 @@ function person(ctx, w, sx, sy, k, view, ph, pose) {
   let at = cell;
   if (!(c.done & (1 << cell))) {
     // not painted yet: paint it if there is time, or show another step of the same person for now
-    if (performance.now() < until || !c.done) {
+    if (canMake() || !c.done) {
       const g = c.cv.getContext('2d');
       g.setTransform(c.s, 0, 0, c.s, cell * c.cw + Math.round(L * c.s), Math.round(T * c.s));
-      paintCell(g, w, w.lookOf || (w.lookOf = lookOf(w.id * 7 + 3, w.skin, w.hair, w.shirt)), k, view, ph, pose);
+      make(() => paintCell(g, w, w.lookOf || (w.lookOf = lookOf(w.id * 7 + 3, w.skin, w.hair, w.shirt)), k, view, ph, pose));
       c.done |= 1 << cell;
     } else { at = 0; while (!(c.done & (1 << at))) at++; }
   }

@@ -1,7 +1,7 @@
 // Everybody in the park: guests on foot, riders in their seats and the staff.
 // A look (hair, clothes, bag, glasses, ...) follows from a person's number, so it is the same in every game and costs
 // nothing to save. Each look is painted once per pose (see walker) and copied from then on.
-import { stillAt, ball, INK, PI, TAU } from './draw.js';
+import { stillAt, bent, ball, INK, PI, TAU } from './draw.js';
 import { shade, mix } from './iso.js';
 
 export const SKIN = ['#ffd9b3', '#f1c27d', '#e0ac69', '#c68642', '#8d5524', '#fbe3cb'];
@@ -210,4 +210,24 @@ export function rider(ctx, p, k) {
     paintHead(g, 0, -8.3, 2.85, L, false, n & 1 ? 1 : -1);
   });
 }
+/** A passenger from the lap up, sitting at x, y with their head towards ang (0 = upright). back: seen from behind; f: the way
+ *  they face on screen. The picture is turned with the car and not set on whole pixels, so nobody trembles on a slow train. */
+export function seated(ctx, x, y, ang, n, back, f) {
+  n %= 24; ctx.save(); ctx.translate(x, y); if (ang) ctx.rotate(ang); bent(true);
+  stillAt(ctx, 'q' + n + (back ? 'b' : f > 0 ? 'r' : 'l'), [0, 0], 6, 12, 6, 4, (g) => {
+    const L = lookOf(n * 17 + 3);
+    g.beginPath(); g.moveTo(-2.9, 2.6); g.lineTo(-3, -1); g.quadraticCurveTo(-2.8, -3, -1.2, -3.1); g.lineTo(1.2, -3.1); g.quadraticCurveTo(2.8, -3, 3, -1); g.lineTo(2.9, 2.6); g.closePath();
+    g.fillStyle = L.shirt; g.fill();
+    g.save(); g.clip();
+    if (L.top === 1) { g.fillStyle = L.accent; g.fillRect(-4, -1.7, 8, 1); g.fillRect(-4, 0.5, 8, 1); }
+    else if (L.top === 3) { g.fillStyle = L.accent; g.fillRect(-4, -4, 2.8, 8); g.fillRect(1.2, -4, 2.8, 8); }
+    const q = g.createLinearGradient(-3, 0, 3, 0); q.addColorStop(0, 'rgba(255,255,250,0.3)'); q.addColorStop(0.4, 'rgba(255,255,250,0)'); q.addColorStop(1, 'rgba(26,16,60,0.3)'); g.fillStyle = q; g.fillRect(-4, -4, 8, 8);
+    g.restore(); g.strokeStyle = EDGE; g.lineWidth = 0.6; g.stroke();
+    paintHead(g, 0, -5.5, 2.85, L, back, f > 0 ? 1 : -1);
+  });
+  bent(false); ctx.restore();
+}
+/** The colours of that passenger's sleeves and hands. */
+const armsOf = [];
+export function armColours(n) { n %= 24; if (!armsOf[n]) { const L = lookOf(n * 17 + 3); armsOf[n] = [L.shirt, L.skin]; } return armsOf[n]; }
 export { mix, INK };

@@ -34,7 +34,17 @@ export const pt = (u, v, z) => [X(u, v), Y(u, v, z)];
 // A few gradients one unit in size, stretched over whatever has just been filled. So shading a shape costs one more fill
 // and makes nothing new.
 export let rich = true; // off on weak devices and far out, where nobody sees it
-export function setRich(on) { rich = on; }
+let keptRich = true; // ... and whether the pictures that are kept get it
+export function setRich(on, kept = on) { rich = on; keptRich = kept; }
+// Pictures that are kept (rides, people, scenery, track) are made in the few milliseconds a frame can spare. Only the time
+// spent making them counts, so on a full screen or a slow phone whatever is drawn last gets its turn as well.
+let spare = 0;
+export const canMake = () => spare > 0;
+export function make(fn) {
+  const t = performance.now(), was = rich;
+  rich = keptRich; fn(); rich = was;
+  spare -= performance.now() - t + 0.12; // (and a little for the device to draw it)
+}
 const G = {};
 function grad(ctx, key, make, stops) {
   let g = G[key];
@@ -341,10 +351,11 @@ export function onR(g, u, z, fn) { g.save(); g.transform(32, -16, 0, 16 * K, ox 
 // ---------- pictures of what stands still ----------
 // The park's view (render.js) says which canvas it draws on and at what scale. There the still parts of a ride are painted
 // once and copied from then on; anywhere else (the build menu, a preview) they are simply painted.
-const stage = { ctx: null, a: 1, e: 0, f: 0, s: 1, until: 0, n: 0, made: 0, plain: true };
+const stage = { ctx: null, a: 1, e: 0, f: 0, s: 1, n: 0, made: 0, plain: true };
 const stills = new Map();
 let held = 0;
-export function setStage(ctx, px, s, until) { stage.ctx = ctx; stage.a = px.a; stage.e = px.e; stage.f = px.f; stage.s = s; stage.until = until; stage.n++; stage.made = 0; stage.plain = true; }
+/** ms: how long this frame may spend making pictures. */
+export function setStage(ctx, px, s, ms) { stage.ctx = ctx; stage.a = px.a; stage.e = px.e; stage.f = px.f; stage.s = s; spare = ms; stage.n++; stage.made = 0; stage.plain = true; }
 /** Between these the canvas is squeezed or turned, so pictures are laid in by its own measures. */
 export function bent(on) { stage.plain = !on; }
 /** The pictures kept, by name (for checking). */
@@ -365,19 +376,19 @@ export function still(ctx, key, l, t, r, b, paint) {
   if (ctx !== stage.ctx) { direct(ctx, paint); return; }
   const B = boxes[key], plain = key; if (B) { l = B[0]; t = B[1]; r = B[2]; b = B[3]; }
   if (night > 0.3) key += '*';
-  if (!rich) key += '-';
+  if (!keptRich) key += '-';
   let c = stills.get(key);
   if (!c || c.s !== stage.s) {
     // short of time, the picture for the other time of day or another size will do for a moment
     const other = c || stills.get(night > 0.3 ? plain : plain + '*') || stills.get(plain + '-');
-    if (performance.now() < stage.until || (!other && stage.made < 24)) {
+    if (canMake() || (!other && stage.made < 24)) {
       const s = stage.s, dx = Math.ceil(l * s) + 1, dy = Math.ceil(t * s) + 1, w = dx + Math.ceil(r * s) + 1, h = dy + Math.ceil(b * s) + 1;
       if (c) held -= c.px;
       const cv = c ? c.cv : document.createElement('canvas'), x = ox, y = oy;
       cv.width = w; cv.height = h;
       const g = cv.getContext('2d');
       g.setTransform(s, 0, 0, s, dx, dy);
-      setOrigin(0, 0); stage.ctx = null; paint(g); stage.ctx = ctx; setOrigin(x, y);
+      setOrigin(0, 0); stage.ctx = null; make(() => paint(g)); stage.ctx = ctx; setOrigin(x, y);
       c = { cv, s, dx, dy, px: w * h, used: stage.n };
       stills.set(key, c); held += w * h; stage.made++;
       if (held > ROOM) tidy();
