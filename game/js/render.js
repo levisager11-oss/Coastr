@@ -5,6 +5,8 @@ import { posAt, trainDist, STATION_HEAD, CAR_LEN, endState, bankAt, corkAngle } 
 import { guestPos, queueLine } from './guests.js';
 import { darkness, trainsOf } from './sim.js';
 import * as SP from './sprites.js';
+import { drawEntrance, drawBridge } from './gate.js';
+import { drawAround, drawBirds, flutter, pondLife } from './life.js';
 import { setStage, setRich, bent, canMake, make } from './draw.js';
 import { BOX } from './boxes.js';
 import { crowdFrame, drawGuest, drawLitter, drawEmote } from './crowd.js';
@@ -223,6 +225,10 @@ export function render(ctx, time, ui) {
   crowdFrame(px, stampScale);
   clearLights(); emotes.length = 0; flashes.length = 0;
 
+  // small lives round the park, with what is behind it first
+  const lively = fine && look.q < 2, around = { x0: wx0, x1: wx1, y0: wy0, y1: wy1 };
+  if (lively) drawAround(ctx, around, TH, time, dark, true);
+
   // dynamic things go into per-tile buckets so they sort with the scenery
   buckets.clear();
   if (loopCars.size > 64) loopCars.clear(); // (coasters come and go)
@@ -336,13 +342,16 @@ export function render(ctx, time, ui) {
   // what stands on one tile (apart from the ground): scenery, track, a stall, guests and cars, the entrance
   const cell = (x, y, i, sx, sy, he) => {
     const sc = S.scn[i];
-    if (S.path[i] && S.water[i]) bridge(ctx, TH, x, y, i, sx, isoY(x, y, S.h[i] + 1), S.path[i] === 2);
+    const over = S.path[i] && S.water[i], by = over ? isoY(x + 0.5, y + 0.5, S.h[i] + 1) : 0;
+    const go = over ? (x > 0 && S.path[i - 1] ? 1 : 0) | (x + 1 < N && S.path[i + 1] ? 2 : 0) | (y > 0 && S.path[i - N] ? 4 : 0) | (y + 1 < N && S.path[i + N] ? 8 : 0) : 0;
+    if (over) { drawBridge(ctx, sx, by, go, S.path[i] === 2 ? QUEUE : null, (x + y) & 1); if (dark > 0.05) pool(sx, by, 40, WARM, 0.45, 0.6); }
     if (S.lit[i] && fine) drawLitter(ctx, x, y, i, S.lit[i]);
     if (sc) {
       // a fence joins up with the fences on the tiles round it: 1 = at x - 1, 2 = x + 1, 4 = y - 1, 8 = y + 1
       const nb = sc === SCN.fence ? (x > 0 && S.scn[i - 1] === sc ? 1 : 0) | (x + 1 < N && S.scn[i + 1] === sc ? 2 : 0) | (y > 0 && S.scn[i - N] === sc ? 4 : 0) | (y + 1 < N && S.scn[i + N] === sc ? 8 : 0) : undefined;
       const hsh = hash(x, y);
       stampScenery(ctx, sc, sx, sy + HH, hsh, dark > 0.3, nb, sway && SWAY[sc] ? Math.sin(time * 1.3 + hsh * 20) * 0.022 + Math.sin(time * 2.9 + hsh * 47) * 0.008 : 0);
+      if (BLOOM[sc] && lively) flutter(ctx, sx, sy + HH, time, hsh, dark);
       if (MOVES[sc] && fine) moveScenery(ctx, sc, sx, sy + HH, time, hsh);
       if (dark > 0.05 && GLOW[sc]) {
         const [r, col, top, hr] = GLOW[sc], k = sc === SCN.torch ? 0.9 + Math.sin(time * 9 + x * 3) * 0.1 : 1;
@@ -380,10 +389,11 @@ export function render(ctx, time, ui) {
         }
       }
     }
+    if (over) drawBridge(ctx, sx, by, go, S.path[i] === 2 ? QUEUE : null, (x + y) & 1, true);
     if (roofs) for (let k = 0; k < roofs.length; k += 2) stationRoof(ctx, roofs[k], roofs[k + 1], time);
     if (x === S.ent.x && y === S.ent.y) {
-      drawEntrance(ctx, x, y, he, time);
-      if (dark > 0.05) pool(sx, sy, 96, WARM, 0.9, 0.7);
+      drawEntrance(ctx, sx, sy + HH, time, FONT, fine);
+      if (dark > 0.05) { pool(sx, sy, 96, WARM, 0.9, 0.7); pool(sx - 8, sy - 30, 46, WARM, 1, 0.9); }
     }
   };
   const drawObj = (o) => {
@@ -415,7 +425,7 @@ export function render(ctx, time, ui) {
       if (sy < wy0 - 40 && sy < wy0 - 40 - cliffDrop(x, y, i, he)) continue;
       // from the picture of the ground, only tiles that can hide something behind them are drawn again
       if (covers[i] && !(S.occ[i] && bigRide(S.occ[i]))) again.push(x, y, i); // (the ground of a big ride comes just before the ride)
-      else if (detail && S.water[i] && !S.path[i]) ripple(ctx, x, y, sx, sy, time);
+      else if (detail && S.water[i] && !S.path[i]) { ripple(ctx, x, y, sx, sy, time); if (lively && !S.trk.has(i)) pondLife(ctx, TH, sx, sy + HH, time, hash(x * 3 + 1, y * 5 + 2)); }
       row.push(x, y, i, sx, sy, he);
     }
     if (again.length) { tilesAgain(ctx, again); again.length = 0; }
@@ -442,6 +452,7 @@ export function render(ctx, time, ui) {
       if (e.held.length) { for (let k = 0; k < e.held.length; k += 6) cell(e.held[k], e.held[k + 1], e.held[k + 2], e.held[k + 3], e.held[k + 4], e.held[k + 5]); e.held.length = 0; }
     }
   }
+  if (lively) { drawAround(ctx, around, TH, time, dark, false); if (!rain) drawBirds(ctx, around, TH, time, dark); }
   for (let k = 0; k < emotes.length; k += 4) drawEmote(ctx, emotes[k], emotes[k + 1], emotes[k + 2], emotes[k + 3]);
   if (look.q < 1) cloudShadows(ctx, time);
   drawFxWorld(ctx, z);
@@ -467,6 +478,8 @@ export function render(ctx, time, ui) {
 // what throws light on the ground: how far, the colour, how high the bulb is, how far it shines itself
 const GLOW = [];
 for (const [id, v] of [['lamp', [92, WARM, 41, 20]], ['lantern', [84, FIRE, 30, 16]], ['neon', [80, PINK, 26, 18]], ['torch', [78, FIRE, 27, 18]], ['lavarock', [52, FIRE, 6, 10]]]) GLOW[SCN[id]] = v;
+// where butterflies come by, and fireflies at night
+const BLOOM = SCENERY.map((d) => !!d && ['flowers', 'tulips', 'planter', 'bush', 'cherry'].includes(d.id));
 // these have a second picture for the night, with their lights on
 const LIT = SCENERY.map((d) => !!d && ['lamp', 'lantern', 'neon', 'lavarock', 'clock', 'gazebo', 'windmill'].includes(d.id));
 const SWAY = SCENERY.map((d) => !!d && ['oak', 'birch', 'pine', 'snowpine', 'cherry', 'maple', 'palm', 'fern', 'bush'].includes(d.id));
@@ -544,36 +557,6 @@ function cloudShadows(ctx, time) {
   ctx.globalAlpha = 1;
 }
 
-// A wooden bridge deck one level above the water, with railings on the open sides and posts into the water.
-function bridge(ctx, TH, x, y, i, sx, sy, queue) {
-  const P = (xx, yy) => inB(xx, yy) && S.path[idx(xx, yy)];
-  ctx.strokeStyle = '#7a5a3a'; ctx.lineWidth = 3; ctx.lineCap = 'round';
-  ctx.beginPath();
-  for (const [px, py] of [[sx - HW + 6, sy + HH], [sx + HW - 6, sy + HH], [sx, sy + HH * 2 - 3]]) { ctx.moveTo(px, py); ctx.lineTo(px, py + 15); }
-  ctx.stroke();
-  ctx.fillStyle = '#8a6540';
-  ctx.beginPath(); ctx.moveTo(sx - HW, sy + HH); ctx.lineTo(sx, sy + HH * 2); ctx.lineTo(sx, sy + HH * 2 + 4); ctx.lineTo(sx - HW, sy + HH + 4); ctx.fill();
-  ctx.fillStyle = '#74532f';
-  ctx.beginPath(); ctx.moveTo(sx + HW, sy + HH); ctx.lineTo(sx, sy + HH * 2); ctx.lineTo(sx, sy + HH * 2 + 4); ctx.lineTo(sx + HW, sy + HH + 4); ctx.fill();
-  ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + HW, sy + HH); ctx.lineTo(sx, sy + HH * 2); ctx.lineTo(sx - HW, sy + HH); ctx.closePath();
-  ctx.fillStyle = queue ? QUEUE[(x + y) & 1] : (x + y) & 1 ? '#d9b383' : '#d0a877'; ctx.fill();
-  if (fine) {
-    ctx.strokeStyle = 'rgba(90,60,30,0.22)'; ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (let k = 1; k < 4; k++) { ctx.moveTo(sx - HW + k * 16, sy + HH - k * 8 + 16 * 0 + 0); ctx.lineTo(sx - HW + k * 16 + HW, sy + HH - k * 8 + HH); }
-    ctx.stroke();
-  }
-  // railings where the bridge does not carry on
-  ctx.strokeStyle = queue ? QUEUE[2] : '#f4f1ea'; ctx.lineWidth = 2;
-  ctx.beginPath();
-  const rail = (ax, ay, bx, by) => { ctx.moveTo(ax, ay - 9); ctx.lineTo(bx, by - 9); ctx.moveTo(ax, ay); ctx.lineTo(ax, ay - 9); ctx.moveTo(bx, by); ctx.lineTo(bx, by - 9); };
-  if (!P(x, y - 1)) rail(sx + 2, sy + 1, sx + HW - 2, sy + HH);
-  if (!P(x - 1, y)) rail(sx - 2, sy + 1, sx - HW + 2, sy + HH);
-  if (!P(x + 1, y)) rail(sx + HW - 2, sy + HH, sx + 2, sy + HH * 2 - 1);
-  if (!P(x, y + 1)) rail(sx - HW + 2, sy + HH, sx - 2, sy + HH * 2 - 1);
-  ctx.stroke();
-}
-
 // A glint that comes and goes on a water tile.
 function ripple(ctx, x, y, sx, sy, time) {
   const ph = (time * 0.6 + hash(x, y) * 6) % 3;
@@ -581,43 +564,6 @@ function ripple(ctx, x, y, sx, sy, time) {
   ctx.strokeStyle = `rgba(255,255,255,${0.55 * Math.sin((ph / 1.6) * Math.PI)})`; ctx.lineWidth = 1.4; ctx.lineCap = 'round';
   const ox = (hash(y, x) - 0.5) * 24, oy = HH + (hash(x + 9, y) - 0.5) * 10;
   ctx.beginPath(); ctx.moveTo(sx + ox - 6, sy + oy); ctx.lineTo(sx + ox + 6, sy + oy); ctx.stroke();
-}
-
-function drawEntrance(ctx, x, y, he, time) {
-  // an arch across the entrance path, at the front edge of the map
-  const lx = isoX(x, y + 1), ly = isoY(x, y + 1, he), rx = isoX(x + 1, y + 1), ry = isoY(x + 1, y + 1, he);
-  const H = 48;
-  for (const [px, py, k] of [[lx, ly, 0], [rx, ry, 1]]) {
-    ctx.fillStyle = 'rgba(0,0,0,0.16)';
-    ctx.beginPath(); ctx.ellipse(px, py + 1, 8, 4, 0, 0, 6.3); ctx.fill();
-    ctx.fillStyle = '#ef476f';
-    ctx.beginPath(); ctx.roundRect(px - 5, py - H, 10, H + 2, 2.5); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.88)';
-    for (let j = 0; j < 4; j++) ctx.fillRect(px - 5, py - H + 6 + j * 11, 10, 4.5);
-    ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.fillRect(px + 2, py - H, 3, H + 2);
-    ctx.fillStyle = '#ffd23f';
-    ctx.beginPath(); ctx.arc(px, py - H - 3, 5.5, 0, 6.3); ctx.fill();
-    // a pennant on each post
-    const wv = Math.sin(time * 4 + k * 2) * 2;
-    ctx.strokeStyle = '#5b4636'; ctx.lineWidth = 1.2;
-    ctx.beginPath(); ctx.moveTo(px, py - H - 7); ctx.lineTo(px, py - H - 22); ctx.stroke();
-    ctx.fillStyle = k ? '#06d6a0' : '#3b8ed0';
-    ctx.beginPath(); ctx.moveTo(px, py - H - 22); ctx.lineTo(px + 12, py - H - 18 + wv); ctx.lineTo(px, py - H - 14); ctx.fill();
-  }
-  ctx.fillStyle = '#3b8ed0';
-  ctx.beginPath();
-  ctx.moveTo(lx - 2, ly - H + 2); ctx.lineTo(rx + 2, ry - H + 2); ctx.lineTo(rx + 2, ry - H + 18); ctx.lineTo(lx - 2, ly - H + 18);
-  ctx.closePath(); ctx.fill();
-  ctx.strokeStyle = 'rgba(30,20,50,0.35)'; ctx.lineWidth = 1; ctx.stroke();
-  ctx.fillStyle = 'rgba(255,255,255,0.22)';
-  ctx.beginPath(); ctx.moveTo(lx - 2, ly - H + 2); ctx.lineTo(rx + 2, ry - H + 2); ctx.lineTo(rx + 2, ry - H + 6); ctx.lineTo(lx - 2, ly - H + 6); ctx.fill();
-  ctx.save();
-  ctx.translate((lx + rx) / 2, (ly + ry) / 2 - H + 10.5);
-  ctx.transform(1, (ry - ly) / (rx - lx), 0, 1, 0, 0);
-  ctx.fillStyle = '#fff'; ctx.font = `900 8.5px ${FONT}`;
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText('COASTR', 0, 0.5, rx - lx - 3); // narrowed a little if needed to stay on the banner
-  ctx.restore();
 }
 
 // ---------- overlays ----------
