@@ -6,12 +6,13 @@ import { guestPos, queueLine } from './guests.js';
 import { darkness, trainsOf } from './sim.js';
 import * as SP from './sprites.js';
 import { setStage, setRich, bent } from './draw.js';
+import { BOX } from './boxes.js';
 import { crowdFrame, drawGuest, drawLitter, drawEmote } from './crowd.js';
 import { PIC, MOVES, paintScenery, moveScenery, setTuft } from './scenery.js';
 import { drawFxWorld, drawFxGlow, drawFxScreen, fxWet, fxSnow } from './fx.js';
 import { drawPiece, drawCar, stationRoof, setTrackDetail, coasterThumb, trackPictures, loopFarHalf } from './track.js';
 import { isoX, isoY, heff, shade, rectPath } from './iso.js';
-import { themeOf, QUEUE, hash, SEA, groundFrame, tilesAgain, hides, cliffDrop, setShapes } from './land.js';
+import { themeOf, QUEUE, hash, SEA, groundFrame, tilesAgain, covers, cliffDrop, setShapes } from './land.js';
 import { solidsOf } from './cast.js';
 import { clearLights, pool, halo, drawLight, RIDE_GLOW, WARM, COOL, PINK, FIRE } from './light.js';
 import { room, COLORS, playerName } from './net.js';
@@ -412,7 +413,7 @@ export function render(ctx, time, ui) {
       if (sx < wx0 - HW || sx > wx1 + HW || sy > wy1 + (S.trk.has(i) ? 460 : S.occ[i] ? 240 : 120)) continue;
       if (sy < wy0 - 40 && sy < wy0 - 40 - cliffDrop(x, y, i, he)) continue;
       // from the picture of the ground, only tiles that can hide something behind them are drawn again
-      if (hides[i] && !(S.occ[i] && bigRide(S.occ[i]))) again.push(x, y, i); // (the ground of a big ride comes just before the ride)
+      if (covers[i] && !(S.occ[i] && bigRide(S.occ[i]))) again.push(x, y, i); // (the ground of a big ride comes just before the ride)
       else if (detail && S.water[i] && !S.path[i]) ripple(ctx, x, y, sx, sy, time);
       row.push(x, y, i, sx, sy, he);
     }
@@ -431,7 +432,7 @@ export function render(ctx, time, ui) {
         if (S.objs[o.id] !== o) continue;
         const ox = isoX(o.x + o.w / 2, o.y + o.h / 2), oy = isoY(o.x + o.w / 2, o.y + o.h / 2, o.z), r = (o.w + o.h) * 34;
         if (ox > wx0 - r && ox < wx1 + r && oy - (RIDE_TOP[o.type] || 3) * 8 - 90 < wy1 && oy + r * 0.5 > wy0) {
-          for (let b = o.y; b < o.y + o.h; b++) for (let a = o.x; a < o.x + o.w; a++) if (hides[idx(a, b)]) again.push(a, b, idx(a, b));
+          for (let b = o.y; b < o.y + o.h; b++) for (let a = o.x; a < o.x + o.w; a++) if (covers[idx(a, b)]) again.push(a, b, idx(a, b));
           if (again.length) { tilesAgain(ctx, again); again.length = 0; }
           drawObj(o);
         }
@@ -477,12 +478,13 @@ function pictureOf(code, hsh, lit, nb) {
   let c = stamps.get(key);
   // a picture of the wrong size will do for a moment: only so many are made in one frame
   if (!c || (c.s !== stampScale && performance.now() < picUntil)) {
-    const s = stampScale || 1, cv = c ? c.cv : document.createElement('canvas');
-    cv.width = Math.ceil(PIC.w * s); cv.height = Math.ceil(PIC.h * s);
+    const s = stampScale || 1, cv = c ? c.cv : document.createElement('canvas'), B = BOX['scn-' + SCENERY[code].id] || [PIC.x, PIC.y, PIC.w - PIC.x, PIC.h - PIC.y];
+    const dx = Math.ceil(B[0] * s) + 1, dy = Math.ceil(B[1] * s) + 1;
+    cv.width = dx + Math.ceil(B[2] * s) + 1; cv.height = dy + Math.ceil(B[3] * s) + 1;
     const g = cv.getContext('2d');
-    g.setTransform(s, 0, 0, s, 0, 0);
-    paintScenery(g, code, PIC.x, PIC.y, (b + 0.5) / 4, nb, s);
-    c = { cv, s };
+    g.setTransform(s, 0, 0, s, dx, dy);
+    paintScenery(g, code, 0, 0, (b + 0.5) / 4, nb, s);
+    c = { cv, s, dx, dy };
     stamps.set(key, c);
   }
   return c;
@@ -490,9 +492,12 @@ function pictureOf(code, hsh, lit, nb) {
 // lean: how far the wind bends it
 function stampScenery(ctx, code, cx, cy, hsh, lit, nb, lean) {
   const c = pictureOf(code, hsh, lit, nb);
-  if (lean) { ctx.save(); ctx.transform(1, 0, -lean, 1, cx, cy); ctx.drawImage(c.cv, -PIC.x, -PIC.y, c.cv.width / c.s, c.cv.height / c.s); ctx.restore(); }
-  else if (c.s === px.a) blit(ctx, c.cv, cx - PIC.x, cy - PIC.y);
-  else ctx.drawImage(c.cv, cx - PIC.x, cy - PIC.y, c.cv.width / c.s, c.cv.height / c.s);
+  if (lean) { ctx.save(); ctx.transform(1, 0, -lean, 1, cx, cy); ctx.drawImage(c.cv, -c.dx / c.s, -c.dy / c.s, c.cv.width / c.s, c.cv.height / c.s); ctx.restore(); }
+  else if (c.s === px.a) {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(c.cv, Math.round(cx * px.a + px.e) - c.dx, Math.round(cy * px.a + px.f) - c.dy);
+    ctx.setTransform(px.a, 0, 0, px.a, px.e, px.f);
+  } else ctx.drawImage(c.cv, cx - c.dx / c.s, cy - c.dy / c.s, c.cv.width / c.s, c.cv.height / c.s);
 }
 
 // What the shadows on the ground are made from: scenery's own outline in one colour, and solids for the rides.
@@ -513,7 +518,7 @@ setShapes({
   },
   ride: solidsOf,
   // trees and rocks on the islands round the park
-  draw(g, code, x, y, hsh) { if (code === undefined) return; const c = pictureOf(code, hsh); g.drawImage(c.cv, x - PIC.x, y - PIC.y, c.cv.width / c.s, c.cv.height / c.s); },
+  draw(g, code, x, y, hsh) { if (code === undefined) return; const c = pictureOf(code, hsh); g.drawImage(c.cv, x - c.dx / c.s, y - c.dy / c.s, c.cv.width / c.s, c.cv.height / c.s); },
 });
 
 // Soft shadows of clouds drifting over the park.

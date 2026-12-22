@@ -267,7 +267,7 @@ const AT = { gift: -8.6 };
 export function drawStall(ctx, o, t) {
   setTime(t);
   const L = LOOKS[o.type] || LOOKS.burger, on = night > 0.3, k = (o.x || 0) % 4;
-  still(ctx, 'stall-' + o.type + (L.roof === 'shingles' ? '' : k), 38, 54, 38, 20, (g) => building(g, L === LOOKS.burger && !LOOKS[o.type] ? { ...o, type: 'burger' } : o, L));
+  still(ctx, 'stall-' + o.type + (L.roof === 'shingles' ? '' : k), 42, 66, 42, 24, (g) => building(g, L === LOOKS.burger && !LOOKS[o.type] ? { ...o, type: 'burger' } : o, L));
   const zr = { awning: 1.99, cart: 1.99, shingles: 2.1, lid: 1.76 }[L.roof], p = pt(0, 0, zr);
   if (on) { glow(ctx, pt(0, 0.44, 0.76), 12, '#ffd76a', 0.16); glow(ctx, pt(0.44, 0, 0.76), 12, '#ffd76a', 0.13); }
   if (o.type === 'pizza') { const c = pt(-0.3, -0.3, 2.6); for (let q = 0; q < 3; q++) { const f = (T * 0.35 + q / 3) % 1, a = 0.42 * (1 - f); ctx.globalAlpha *= a; dot(ctx, [c[0] + Math.sin(f * 4 + q) * 2 + f * 5, c[1] - 1 - f * 12], 1.8 + f * 3.4, '#ffffff'); ctx.globalAlpha /= a; } }

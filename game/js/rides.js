@@ -1543,7 +1543,7 @@ function darkride(ctx, o) {
       let i = 1; while (i < W.d.length - 1 && W.d[i] < sd) i++;
       const f = (sd - W.d[i - 1]) / (W.d[i] - W.d[i - 1] || 1), p0 = W.pts[i - 1], p1 = W.pts[i], c = P(p0[0] + (p1[0] - p0[0]) * f, p0[1] + (p1[1] - p0[1]) * f, 0.3), q0 = P(p0[0], p0[1], 0), q1 = P(p1[0], p1[1], 0), m = nr > k * 4 ? 1 : 0, dir = q1[0] - q0[0] < 0 ? -1 : 1;
       if (on) glow(ctx, [c[0], c[1] - 2], 11, '#9be7ff', 0.25);
-      stillAt(ctx, 'starcar' + k + m + dir, c, 13, 17, 13, 6, (g) => {
+      stillAt(ctx, 'starcar' + k + m + dir, c, 17, 21, 17, 10, (g) => {
         const col = TOY[(k * 2 + 1) % 6]; g.fillStyle = 'rgba(16,10,40,0.35)'; g.beginPath(); g.ellipse(0, 2.6, 10, 3.4, 0, 0, TAU); g.fill();
         g.beginPath(); g.roundRect(-8.4, -9.6, 16.8, 7, 3); g.fillStyle = '#2b2d42'; g.fill();
         if (m) { head(g, [-3, -8.6], k * 2, 2.8); head(g, [3.2, -8.6], k * 2 + 1, 2.8); }

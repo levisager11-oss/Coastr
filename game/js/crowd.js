@@ -104,7 +104,7 @@ function balloon(ctx, g, sx, sy, k, m, time, hop) {
 function umbrella(ctx, g, sx, sy, k, m, time, hop) {
   const x = sx + 2.6 * m * k, y = sy - 24.5 * k - hop, col = HATS[g.id % 5];
   ctx.strokeStyle = INK2; ctx.lineWidth = 1.7; ctx.beginPath(); ctx.moveTo(x, sy - 7 * k - hop); ctx.lineTo(x, y); ctx.stroke(); ctx.strokeStyle = '#d9dee8'; ctx.lineWidth = 0.9; ctx.stroke();
-  stillAt(ctx, 'umbrella' + col, [x, y], 10, 7, 10, 5, (q) => {
+  stillAt(ctx, 'umbrella' + col, [x, y], 11, 9, 11, 6, (q) => {
     q.beginPath(); q.moveTo(-9, 2); q.bezierCurveTo(-8, -6.6, 8, -6.6, 9, 2); for (let n = 0; n < 4; n++) q.quadraticCurveTo(6.75 - n * 4.5, -0.2, 4.5 - n * 4.5, 2); q.closePath(); q.fillStyle = col; q.fill();
     q.save(); q.clip(); q.fillStyle = shade(col, 0.4); q.beginPath(); q.moveTo(0, -5); q.quadraticCurveTo(-4.6, -3.6, -4.5, 3); q.lineTo(0, 3); q.quadraticCurveTo(0.4, -2, 0, -5); q.fill(); q.fillStyle = 'rgba(24,16,58,0.2)'; q.beginPath(); q.moveTo(0, -5); q.quadraticCurveTo(5, -3.6, 4.5, 3); q.lineTo(10, 3); q.lineTo(9, -6); q.fill(); q.restore();
     q.strokeStyle = INK2; q.lineWidth = 0.8; q.stroke(); q.beginPath(); q.moveTo(0, -5); q.lineTo(0, -6.6); q.stroke();

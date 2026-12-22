@@ -776,7 +776,7 @@ function job(TH, w, h, z, dpr, cx, cy, lit) {
   const sw = Math.ceil(cw / 2), sh = Math.ceil(ch / 2);
   if (j.sh.width !== sw || j.sh.height !== sh) { j.sh.width = sw; j.sh.height = sh; }
   j.g = j.cv.getContext('2d'); j.m = j.sh.getContext('2d');
-  Object.assign(j, { TH, A, w, h, z, dpr, cx, cy, lit, d: -1, done: false, pat: null, spat: null, E: Math.round(cw / 2 - cx * A), F: Math.round(ch / 2 - cy * A), surf: [], B: brushes(j.g, TH, A, lit) });
+  Object.assign(j, { TH, A, w, h, z, dpr, cx, cy, lit, d: -1, done: false, E: Math.round(cw / 2 - cx * A), F: Math.round(ch / 2 - cy * A), surf: [], B: brushes(j.g, TH, A, lit) });
   j.box = [-j.E / A, -j.F / A, (cw - j.E) / A, (ch - j.F) / A]; // the part of the world it shows
   return j;
 }
@@ -853,6 +853,20 @@ function markHiders() {
     hides[i] = hit;
   }
 }
+/** Of those, the ones with something behind them that could stick out over them: only they are drawn again each frame. */
+export const covers = new Uint8Array(N * N);
+function markCovers() {
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const i = idx(x, y);
+    let hit = 0;
+    if (hides[i]) for (let dy = 0; dy <= 5 && !hit; dy++) for (let dx = 0; dx <= 5; dx++) {
+      if ((!dx && !dy) || dx - dy > 2 || dy - dx > 2 || x - dx < 0 || y - dy < 0) continue;
+      const b = idx(x - dx, y - dy);
+      if ((S.scn[b] || S.path[b] || S.occ[b] || S.trk.has(b)) && S.h[b] < heff(i) - Math.max(dx, dy) + 1) { hit = 1; break; }
+    }
+    covers[i] = hit;
+  }
+}
 /** Which tiles look different from what the picture shows: null = nothing, 'all' = start over, or [x0, y0, x1, y1]. */
 function changed(TH) {
   if (looks === S.pv && look2 === S.tv && drawn.theme === TH.name) return null;
@@ -874,6 +888,7 @@ function changed(TH) {
   trackSig = sig; drawn.theme = TH.name; looks = S.pv; look2 = S.tv;
   if (fresh) clearTextures();
   if (land || fresh) markHiders();
+  markCovers();
   if (n || fresh) makeBroad(TH);
   if (fresh || n > 220) return 'all';
   return n || track ? { box: n ? [x0, y0, x1, y1] : null, track } : null;
@@ -890,7 +905,7 @@ function patch(j, box) {
   j.B = brushes(j.g, j.TH, j.A, j.lit); j.d = -1; j.done = false;
   rows(j, 999, [(px[0] - j.E) / j.A, (px[1] - j.F) / j.A, (px[2] - j.E) / j.A, (px[3] - j.F) / j.A]);
   j.g.restore(); j.m.restore();
-  j.pat = j.spat = null;
+  stale = stale ? [Math.min(stale[0], px[0]), Math.min(stale[1], px[1]), Math.max(stale[2], px[2]), Math.max(stale[3], px[3])] : px;
 }
 /** Only the shadows again (the track changed, nothing on the ground did). */
 function reshade(j) {
@@ -903,7 +918,7 @@ function reshade(j) {
     if (S.scn[i] || S.occ[i] || (S.path[i] && S.water[i])) { const X = isoX(x, y), Y = isoY(x, y, S.h[i]); if (X < x1 + 60 && X > x0 - 260 && Y > y0 - 110 && Y < y1 + 70) shadeOf(m, i, x, y); }
   }
   for (const id in S.objs) if (S.objs[id].kind === 'coaster') trackShade(m, S.objs[id]);
-  j.spat = null;
+  stale = [0, 0, j.cv.width, j.cv.height];
 }
 // Canvas drawing is only recorded at first and painted when the picture is next used. Copying it into a one-pixel
 // canvas makes the browser paint what has been drawn so far now, a slice per frame, instead of all at once later.
@@ -955,27 +970,42 @@ export function groundFrame(ctx, v, cam, px, steady, lit, sun) {
   }
   // copy it
   const j = cur, k = A / j.A, cw = ctx.canvas.width, chh = ctx.canvas.height, X = px.e - j.E * k, Y = px.f - j.F * k;
+  sunny(j, sun);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  if (k === 1) ctx.drawImage(j.cv, -X, -Y, cw, chh, 0, 0, cw, chh);
+  if (k === 1) ctx.drawImage(lay, -X, -Y, cw, chh, 0, 0, cw, chh);
   else {
     if (X > 0 || Y > 0 || X + j.cv.width * k < cw || Y + j.cv.height * k < chh) plain(ctx, TH, px, v);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.drawImage(j.cv, X, Y, j.cv.width * k, j.cv.height * k);
+    ctx.drawImage(lay, X, Y, j.cv.width * k, j.cv.height * k);
   }
-  if (sun > 0.02) { ctx.globalAlpha = sun; ctx.drawImage(j.sh, X, Y, j.sh.width * 2 * k, j.sh.height * 2 * k); ctx.globalAlpha = 1; }
-  strength = sun;
 }
-let strength = 0;
+// The picture with its shadows laid over it, as strong as the sun is now. It is only made again when the ground, the
+// track or the light has changed, so a frame has one plain copy to do.
+let lay = null, layG = null, layOf = null, laySun = -1, stale = null, pat = null, patFor = null;
+function sunny(j, sun) {
+  const step = Math.round(Math.max(0, sun) * 80) / 80, w = j.cv.width, h = j.cv.height;
+  if (!lay) { lay = document.createElement('canvas'); layG = lay.getContext('2d'); }
+  if (lay.width !== w || lay.height !== h) { lay.width = w; lay.height = h; layOf = null; }
+  if (layOf !== j || laySun !== step) stale = [0, 0, w, h];
+  if (!stale) return;
+  const x0 = Math.max(0, stale[0] & ~1), y0 = Math.max(0, stale[1] & ~1), sw = Math.min(w, stale[2]) - x0, sh = Math.min(h, stale[3]) - y0, g = layG;
+  if (sw > 0 && sh > 0) {
+    g.globalCompositeOperation = 'copy'; g.globalAlpha = 1;
+    if (sw === w && sh === h) g.drawImage(j.cv, 0, 0);
+    else { g.globalCompositeOperation = 'source-over'; g.drawImage(j.cv, x0, y0, sw, sh, x0, y0, sw, sh); }
+    g.globalCompositeOperation = 'source-over';
+    if (step > 0) { g.globalAlpha = step; g.drawImage(j.sh, x0 / 2, y0 / 2, sw / 2, sh / 2, x0, y0, sw, sh); g.globalAlpha = 1; }
+  }
+  layOf = j; laySun = step; stale = null; pat = null;
+}
 /** Draws the tiles listed (x, y, i in turn) once more from the picture, over what stands behind them. */
 export function tilesAgain(ctx, list, n = list.length) {
   if (!n || !cur) return;
-  const j = cur, at = (t, k) => { t.setTransform({ a: k / j.A, b: 0, c: 0, d: k / j.A, e: -j.E / j.A, f: -j.F / j.A }); return t; };
-  if (!j.pat || j.patFor !== ctx) { j.pat = at(ctx.createPattern(j.cv, 'no-repeat'), 1); j.spat = null; j.patFor = ctx; }
-  if (!j.spat) j.spat = at(ctx.createPattern(j.sh, 'no-repeat'), 2);
+  const j = cur;
+  if (!pat || patFor !== ctx) { pat = ctx.createPattern(lay, 'no-repeat'); pat.setTransform({ a: 1 / j.A, b: 0, c: 0, d: 1 / j.A, e: -j.E / j.A, f: -j.F / j.A }); patFor = ctx; }
   ctx.beginPath();
   for (let k = 0; k < n; k += 3) outlineTile(ctx, list[k], list[k + 1], list[k + 2], heff(list[k + 2]));
-  ctx.fillStyle = j.pat; ctx.fill();
-  if (strength > 0.02) { ctx.globalAlpha = strength; ctx.fillStyle = j.spat; ctx.fill(); ctx.globalAlpha = 1; }
+  ctx.fillStyle = pat; ctx.fill();
 }
 // Zooming out quickly can show ground beyond the picture: flat colours stand in for a moment.
 function plain(ctx, TH, px, v) {

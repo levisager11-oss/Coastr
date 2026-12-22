@@ -1,6 +1,8 @@
 // The pencils every picture in the park is drawn with: boxes, towers, roofs, lamps and people in the isometric view.
 // A picture sets its origin first; u and v are tiles from there, z is height in levels.
 
+import { BOX } from './boxes.js';
+
 export let ox = 0, oy = 0;
 export function setOrigin(x, y) { ox = x; oy = y; }
 export let night = 0; // 0 = day, 1 = full night
@@ -345,6 +347,8 @@ let held = 0;
 export function setStage(ctx, px, s, until) { stage.ctx = ctx; stage.a = px.a; stage.e = px.e; stage.f = px.f; stage.s = s; stage.until = until; stage.n++; stage.made = 0; stage.plain = true; }
 /** Between these the canvas is squeezed or turned, so pictures are laid in by its own measures. */
 export function bent(on) { stage.plain = !on; }
+/** The pictures kept, by name (for checking). */
+export const allStills = () => stills;
 export function clearStills() { stills.clear(); held = 0; }
 const ROOM = 34e6; // pixels all pictures together may have
 function tidy() {
@@ -352,14 +356,21 @@ function tidy() {
   for (const [k, c] of L) { if (held < ROOM * 0.7) break; held -= c.px; stills.delete(k); }
 }
 function direct(ctx, paint) { const x = ox, y = oy, was = stage.ctx; stage.ctx = null; ctx.save(); ctx.translate(x, y); setOrigin(0, 0); paint(ctx); ctx.restore(); setOrigin(x, y); stage.ctx = was; }
-/** Paints paint(ctx) round the origin, l t r b world pixels to its left, top, right and bottom, or copies the picture of it. */
+let boxes = BOX;
+/** Other edges than those in boxes.js (tools/boxes.mjs measures without any). */
+export function useBoxes(b) { boxes = b; clearStills(); }
+/** Paints paint(ctx) round the origin, or copies the picture of it. l t r b: how far it may reach to the left, top, right
+ *  and bottom in world pixels; boxes.js knows how far it really does. */
 export function still(ctx, key, l, t, r, b, paint) {
   if (ctx !== stage.ctx) { direct(ctx, paint); return; }
+  const B = boxes[key], plain = key; if (B) { l = B[0]; t = B[1]; r = B[2]; b = B[3]; }
   if (night > 0.3) key += '*';
   if (!rich) key += '-';
   let c = stills.get(key);
   if (!c || c.s !== stage.s) {
-    if (performance.now() < stage.until || !stage.made) {
+    // short of time, the picture for the other time of day or another size will do for a moment
+    const other = c || stills.get(night > 0.3 ? plain : plain + '*') || stills.get(plain + '-');
+    if (performance.now() < stage.until || (!other && stage.made < 24)) {
       const s = stage.s, dx = Math.ceil(l * s) + 1, dy = Math.ceil(t * s) + 1, w = dx + Math.ceil(r * s) + 1, h = dy + Math.ceil(b * s) + 1;
       if (c) held -= c.px;
       const cv = c ? c.cv : document.createElement('canvas'), x = ox, y = oy;
@@ -370,7 +381,8 @@ export function still(ctx, key, l, t, r, b, paint) {
       c = { cv, s, dx, dy, px: w * h, used: stage.n };
       stills.set(key, c); held += w * h; stage.made++;
       if (held > ROOM) tidy();
-    } else if (!c) { direct(ctx, paint); return; }
+    } else if (other) c = other;
+    else { direct(ctx, paint); return; }
   }
   c.used = stage.n;
   if (c.s === stage.a && stage.plain) {
