@@ -554,7 +554,7 @@ function decor(TH, B, x, y, i, near) {
 // The sun's shadows are kept as a picture of their own (half the ground's scale, one flat colour), laid over the
 // ground at a strength that follows the light: long and clear in the sun, faint when it is cloudy or dark.
 let shapeOf = null;
-/** The renderer gives the outlines of scenery and rides: shapeOf.scenery(code, look) = {cv, s} (a one-coloured picture 72 x 88, its foot at 36, 72), shapeOf.ride(o) = list of solids. */
+/** The renderer gives the outlines of scenery and rides: shapeOf.scenery(code, look) = {cv, s, x, y} (a one-coloured picture, s pixels per unit, its foot at x, y), shapeOf.ride(o) = list of solids. */
 export function setShapes(o) { shapeOf = o; }
 function shadeOf(m, i, x, y) {
   const code = S.scn[i];
@@ -569,7 +569,7 @@ function shadeOf(m, i, x, y) {
       // a flat picture standing on the ground, facing the sun: its width runs across the light, its height along the shadow
       m.save();
       m.transform(-0.27, 0.48, -LX / ZH, -LY / ZH, bx, by);
-      m.scale(k, k); m.drawImage(p.cv, -36 * p.s, -72 * p.s);
+      m.scale(k, k); m.drawImage(p.cv, -p.x * p.s, -p.y * p.s);
       m.restore();
     }
   }

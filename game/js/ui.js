@@ -19,7 +19,8 @@ import {
 } from './sim.js';
 import { syncCrew, wages, repairCost, repairNow } from './staff.js';
 import { cam, view, look, pickTile, pickThing, toWorld, isoX, isoY, coasterThumb, objCenter, miniMap, miniMapTile } from './render.js';
-import { drawRide, drawStall, thumbRide, thumbStall, thumbScenery, drawScenery } from './sprites.js';
+import { drawRide, drawStall, thumbRide, thumbStall } from './sprites.js';
+import { thumbScenery } from './scenery.js';
 import { t, money, num, lang } from './i18n.js';
 import { sfx, unlock, audio, setScene, hasSample } from './audio.js';
 import { icon } from './icons.js';

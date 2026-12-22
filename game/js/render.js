@@ -5,6 +5,7 @@ import { posAt, trainDist, STATION_HEAD, CAR_LEN, endState, bankAt, corkAngle } 
 import { guestPos, queueLine } from './guests.js';
 import { darkness, trainsOf } from './sim.js';
 import * as SP from './sprites.js';
+import { PIC, MOVES, paintScenery, moveScenery, setTuft } from './scenery.js';
 import { drawFxWorld, drawFxGlow, drawFxScreen, fxWet, fxSnow } from './fx.js';
 import { drawPiece, drawCar, stationRoof, setTrackDetail, coasterThumb, trackPictures, loopFarHalf } from './track.js';
 import { isoX, isoY, heff, shade, rectPath } from './iso.js';
@@ -15,7 +16,7 @@ import { room, COLORS, playerName } from './net.js';
 
 export { isoX, isoY, shade, drawPiece, coasterThumb, themeOf };
 
-const { drawRide, drawStall, drawScenery, setOrigin, RIDE_TOP } = SP;
+const { drawRide, drawStall, setOrigin, RIDE_TOP } = SP;
 
 export const cam = { x: 0, y: 600, zoom: 1 };
 export const view = { w: 800, h: 600, dpr: 1 };
@@ -386,7 +387,7 @@ const again = [], row = [];
 export function render(ctx, time, ui) {
   ui0 = ui;
   const { w, h, dpr } = view, z = cam.zoom, TH = themeOf(S.theme);
-  if (S.theme !== stampTheme) { stampTheme = S.theme; stamps.clear(); if (SP.setTuft) SP.setTuft(TH.tuft === '#5aa83d' ? '#3d9a47' : TH.tuft); }
+  if (S.theme !== stampTheme) { stampTheme = S.theme; stamps.clear(); setTuft(TH.tuft === '#5aa83d' ? '#3d9a47' : TH.tuft); }
   const dark = look.dark !== null && look.dark !== undefined ? look.dark : look.night ? darkness() : 0;
   if (SP.setNight) SP.setNight(dark);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -405,11 +406,10 @@ export function render(ctx, time, ui) {
   const wx0 = cam.x - w / 2 / z - 48, wx1 = cam.x + w / 2 / z + 48;
   const wy0 = cam.y - h / 2 / z - 48, wy1 = cam.y + h / 2 / z;
   const rain = fxWet() > 0.5;
-  // still scenery is drawn from ready-made pictures, except close up where the trees' gentle sway shows
-  const stamp = (look.q >= 1 || z < 1.5) && z * dpr <= 3;
+  const sway = look.q < 1 && z >= 1.25; // close up the trees sway a little
   picUntil = performance.now() + 3; // time this frame may spend making new pictures
   trackPictures(look.pics === false ? 99 : A, steady >= 2, px, picUntil);
-  if (steady >= 2) stampScale = A;
+  if (steady >= 2 || !stampScale) stampScale = Math.min(A, 5.2);
   if (typeof document === 'undefined' || z * dpr > 3 || look.pics === false) { guestScale = 0; guestPics.clear(); }
   else if (steady >= 2 || !guestScale) {
     const gs = A;
@@ -534,9 +534,9 @@ export function render(ctx, time, ui) {
     if (sc) {
       // a fence joins up with the fences on the tiles round it: 1 = at x - 1, 2 = x + 1, 4 = y - 1, 8 = y + 1
       const nb = sc === SCN.fence ? (x > 0 && S.scn[i - 1] === sc ? 1 : 0) | (x + 1 < N && S.scn[i + 1] === sc ? 2 : 0) | (y > 0 && S.scn[i - N] === sc ? 4 : 0) | (y + 1 < N && S.scn[i + N] === sc ? 8 : 0) : undefined;
-      if (!STILL[sc]) drawScenery(ctx, sc, sx, sy + HH, time, hash(x, y));
-      else if (stamp) stampScenery(ctx, sc, sx, sy + HH, hash(x, y), dark > 0.3, nb);
-      else drawScenery(ctx, sc, sx, sy + HH, time, stampHash(hash(x, y)), nb); // the same look as its picture
+      const hsh = hash(x, y);
+      stampScenery(ctx, sc, sx, sy + HH, hsh, dark > 0.3, nb, sway && SWAY[sc] ? Math.sin(time * 1.3 + hsh * 20) * 0.022 + Math.sin(time * 2.9 + hsh * 47) * 0.008 : 0);
+      if (MOVES[sc] && fine) moveScenery(ctx, sc, sx, sy + HH, time, hsh);
       if (dark > 0.05 && GLOW[sc]) {
         const [r, col, top, hr] = GLOW[sc], k = sc === SCN.torch ? 0.9 + Math.sin(time * 9 + x * 3) * 0.1 : 1;
         pool(sx, sy + HH, r, col, k); halo(sx, sy + HH - top, hr, col, k);
@@ -654,42 +654,39 @@ export function render(ctx, time, ui) {
   drawFxScreen(ctx, w, h);
 }
 
-// Scenery that does not move (apart from a gentle sway) can be stamped from a picture made once, which
-// is much cheaper than drawing its shapes again every frame. Four pictures per kind cover the size variety.
-const STILL = SCENERY.map((d) => !!d && ['oak', 'pine', 'snowpine', 'palm', 'cactus', 'bush', 'hedge', 'topiary', 'flowers', 'rock', 'bench', 'picnic', 'statue', 'snowman', 'lamp',
-  'birch', 'cherry', 'maple', 'tulips', 'planter', 'bin', 'gazebo', 'mushroom', 'lantern', 'fence',
-  'sandstone', 'fern', 'tiki', 'lavarock', 'neon', 'tank'].includes(d.id));
-// lamps, lanterns, neon signs and glowing lava rocks get two pictures: by day, and lit at night
-// what they throw on the ground: how far, the colour, how high the bulb is, how far it shines itself
+// Scenery is copied from pictures made once (paintScenery), at the screen's own scale once the zoom has settled, so a
+// copy is a plain one, pixel for pixel. Four pictures per kind cover the variety; what moves is drawn live on top.
+// what throws light on the ground: how far, the colour, how high the bulb is, how far it shines itself
 const GLOW = [];
 for (const [id, v] of [['lamp', [92, WARM, 41, 20]], ['lantern', [84, FIRE, 30, 16]], ['neon', [80, PINK, 26, 18]], ['torch', [78, FIRE, 27, 18]], ['lavarock', [52, FIRE, 6, 10]]]) GLOW[SCN[id]] = v;
-const LIT = SCENERY.map((d) => !!d && ['lamp', 'lantern', 'neon', 'lavarock'].includes(d.id));
-// The pictures are made at the screen's own scale (stampScale, set once the zoom has settled), so
-// stamping is a plain copy rather than shrinking a big picture every time.
+// these have a second picture for the night, with their lights on
+const LIT = SCENERY.map((d) => !!d && ['lamp', 'lantern', 'neon', 'lavarock', 'clock', 'gazebo', 'windmill'].includes(d.id));
+const SWAY = SCENERY.map((d) => !!d && ['oak', 'birch', 'pine', 'snowpine', 'cherry', 'maple', 'palm', 'fern', 'bush'].includes(d.id));
 const stamps = new Map();
 let stampTheme = '';
-let stampScale = 1;
-// Still scenery comes in four looks per kind (size, colours, apples...): the same four whether it is
-// drawn from its picture or as shapes, so nothing changes when the zoom or the picture quality does.
-const stampHash = (hsh) => (Math.min(3, (hsh * 4) | 0) + 0.5) / 4;
-// (nb: which neighbours a fence joins up with; each combination is a picture of its own)
-function stampScenery(ctx, code, cx, cy, hsh, lit, nb) {
+let stampScale = 0;
+// (nb: which neighbours a fence joins up with, each combination is a picture of its own)
+function pictureOf(code, hsh, lit, nb) {
   const b = Math.min(3, (hsh * 4) | 0), key = ((code * 4 + b) * 2 + (lit && LIT[code] ? 1 : 0)) * 16 + (nb || 0);
   let c = stamps.get(key);
-  if (c === undefined || (c && c.s !== stampScale)) {
-    if (typeof document !== 'undefined') {
-      const cv = c ? c.cv : document.createElement('canvas'), s = stampScale;
-      cv.width = Math.ceil(72 * s); cv.height = Math.ceil(88 * s);
-      const g = cv.getContext('2d');
-      g.setTransform(s, 0, 0, s, 0, 0);
-      drawScenery(g, code, 36, 72, 0, (b + 0.5) / 4, nb);
-      c = { cv, s };
-    } else c = null;
+  // a picture of the wrong size will do for a moment: only so many are made in one frame
+  if (!c || (c.s !== stampScale && performance.now() < picUntil)) {
+    const s = stampScale || 1, cv = c ? c.cv : document.createElement('canvas');
+    cv.width = Math.ceil(PIC.w * s); cv.height = Math.ceil(PIC.h * s);
+    const g = cv.getContext('2d');
+    g.setTransform(s, 0, 0, s, 0, 0);
+    paintScenery(g, code, PIC.x, PIC.y, (b + 0.5) / 4, nb, s);
+    c = { cv, s };
     stamps.set(key, c);
   }
-  if (!c) drawScenery(ctx, code, cx, cy, 0, stampHash(hsh), nb);
-  else if (c.s === px.a) blit(ctx, c.cv, cx - 36, cy - 72);
-  else ctx.drawImage(c.cv, cx - 36, cy - 72, 72, 88);
+  return c;
+}
+// lean: how far the wind bends it
+function stampScenery(ctx, code, cx, cy, hsh, lit, nb, lean) {
+  const c = pictureOf(code, hsh, lit, nb);
+  if (lean) { ctx.save(); ctx.transform(1, 0, -lean, 1, cx, cy); ctx.drawImage(c.cv, -PIC.x, -PIC.y, c.cv.width / c.s, c.cv.height / c.s); ctx.restore(); }
+  else if (c.s === px.a) blit(ctx, c.cv, cx - PIC.x, cy - PIC.y);
+  else ctx.drawImage(c.cv, cx - PIC.x, cy - PIC.y, c.cv.width / c.s, c.cv.height / c.s);
 }
 
 // What the shadows on the ground are made from: scenery's own outline in one colour, and solids for the rides.
@@ -699,16 +696,18 @@ setShapes({
     const b = Math.min(3, (hsh * 4) | 0), key = code * 4 + b + col;
     let c = outlines.get(key);
     if (!c) {
-      const cv = document.createElement('canvas'); cv.width = 72; cv.height = 88;
+      const cv = document.createElement('canvas'); cv.width = PIC.w; cv.height = PIC.h;
       const g = cv.getContext('2d');
-      drawScenery(g, code, 36, 72, 0, (b + 0.5) / 4);
-      g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = col; g.fillRect(0, 0, 72, 88);
-      outlines.set(key, (c = { cv, s: 1 }));
+      paintScenery(g, code, PIC.x, PIC.y, (b + 0.5) / 4, undefined, 1, true);
+      moveScenery(g, code, PIC.x, PIC.y, 0, hsh);
+      g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = col; g.fillRect(0, 0, PIC.w, PIC.h);
+      outlines.set(key, (c = { cv, s: 1, x: PIC.x, y: PIC.y }));
     }
     return c;
   },
   ride: solidsOf,
-  draw(g, code, x, y, hsh) { if (code !== undefined) drawScenery(g, code, x, y, 0, stampHash(hsh)); },
+  // trees and rocks on the islands round the park
+  draw(g, code, x, y, hsh) { if (code === undefined) return; const c = pictureOf(code, hsh); g.drawImage(c.cv, x - PIC.x, y - PIC.y, c.cv.width / c.s, c.cv.height / c.s); },
 });
 
 // Soft shadows of clouds drifting over the park.
