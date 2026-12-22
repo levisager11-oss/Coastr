@@ -135,8 +135,8 @@ export function flutter(ctx, x, y, time, h, dark) {
 }
 /** A duck, or a fish that jumps, on some of the water tiles. x, y: the middle of the tile. */
 export function pondLife(ctx, TH, x, y, time, h) {
-  if (h < 0.075) {
-    const toy = TH.town, p = time * 0.35 + h * 300, dx = Math.sin(p) * 13, dy = Math.cos(p * 0.8) * 4.5, d = Math.cos(p) > 0 ? 1 : -1, bx = x + dx, by = y + dy + Math.sin(time * 2 + h * 90) * 0.5, head = toy ? '#ffd23f' : h < 0.04 ? '#1f8a5b' : '#a9794a', bod = toy ? '#ffd23f' : h < 0.04 ? '#e9e4da' : '#c79a69';
+  if (h < 0.038) {
+    const toy = TH.town, p = time * 0.35 + h * 300, dx = Math.sin(p) * 13, dy = Math.cos(p * 0.8) * 4.5, d = Math.cos(p) > 0 ? 1 : -1, bx = x + dx, by = y + dy + Math.sin(time * 2 + h * 90) * 0.5, head = toy ? '#ffd23f' : h < 0.02 ? '#1f8a5b' : '#a9794a', bod = toy ? '#ffd23f' : h < 0.02 ? '#e9e4da' : '#c79a69';
     ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(bx - d * 2, by + 1.4, 8, 2.8, 0, 0, TAU); ctx.stroke();
     ctx.strokeStyle = INK2; ctx.lineWidth = 0.9;
     ctx.beginPath(); ctx.moveTo(bx - d * 6.4, by - 3.4); ctx.quadraticCurveTo(bx - d * 4.6, by + 1.8, bx, by + 1.8); ctx.quadraticCurveTo(bx + d * 5, by + 1.6, bx + d * 4.8, by - 2.6); ctx.quadraticCurveTo(bx, by - 4, bx - d * 6.4, by - 3.4); ctx.closePath(); ctx.fillStyle = bod; ctx.fill(); ctx.stroke();

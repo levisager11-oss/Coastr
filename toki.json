@@ -6,19 +6,23 @@
   "controls": "Mouse: drag to move the map, scroll to zoom, click to build, drag to build a line of path or a whole area. Touch: drag to move, pinch to zoom, tap to build, then drag from the white dot to draw a line. Coasters: tap the arrows on the map, or use the arrow keys; tap a piece of track to change it. R turns a ride, Ctrl+Z takes back the last thing built, Esc cancels, Space pauses.",
   "category": "strategy",
   "engine": "HTML5 Canvas (plain JavaScript)",
-  "version": "4.0.2",
-  "update_title": "Faster start, easier on the battery",
+  "version": "5.0",
+  "update_title": "A whole new look",
   "notes": [
-    "Starts faster: the menu is there at once and the park behind it fades in a moment later",
-    "Easier on the battery: a paused park stands still, the menu moves at a calmer pace, and phones with very fast screens draw at most 60 pictures a second",
-    "In the small game box on Toki, tips shrink to one line while you build, so the map stays free, and their buttons are never cut off"
+    "Everything is drawn anew: all 23 rides, every stall and station, coaster tracks and trains, trees, flowers, water and cliffs, with much more detail and real shadows from the sun",
+    "Guests look different from each other now: hair, clothes, hats, bags and balloons, and they walk, sit and cheer more smoothly. Staff carry their brooms and toolboxes",
+    "Evenings glow: the sky turns gold, then pink, then blue, and lamps, stalls, rides and trains light up the ground around them. The fireworks are bigger and more colourful",
+    "Every map has its own character, with boats on the sea, balloons, birds, butterflies and ducks",
+    "A new fairground menu with a picture of every map, and new buttons and panels all through the game",
+    "Building feels better: rides drop into place, plants spring up, and on phones that can, a light buzz (you can switch it off in the settings)",
+    "Your parks, stars and scores stay as they are. On slower phones the game drops details by itself to stay smooth"
   ],
   "cover_image": "cover.gif",
   "screenshots": [
-    "shots/1.png",
-    "shots/2.png",
-    "shots/3.png",
-    "shots/4.png"
+    "shots/1.jpg",
+    "shots/2.jpg",
+    "shots/3.jpg",
+    "shots/4.jpg"
   ],
   "score_order": "high",
   "score_format": "points",

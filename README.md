@@ -102,6 +102,8 @@ Bump `version` and `notes` in `toki.json` when there is something new for player
 
 `CLAUDE.md` has the conventions, the screen sizes to check and the things to know about how Toki
 shows the game. There is no build step and no test suite; run the game to check a change.
+`tools/` has the scripts that take the cover, banner, posters and screenshots from the game (`pictures.mjs`, `gif.py`) and
+measure its pictures (`boxes.mjs`).
 
 ## Code map
 
@@ -114,11 +116,20 @@ shows the game. There is no build step and no test suite; run the game to check 
 | `game/js/staff.js` | Staff: handymen, mechanics and entertainers, and repairs |
 | `game/js/daily.js` | The daily park: the plan for a UTC day (map, money, what can be built, the twist) and starting it |
 | `game/js/sim.js` | Time, ride cycles, money, research, goals and stars, challenges, breakdowns, weather, day and night |
-| `game/js/render.js` | The frame: ground, depth sorting, guests, night lighting, overlays, overview map |
-| `game/js/sprites.js` | Pictures of rides, stalls and scenery |
-| `game/js/track.js` | Pictures of coaster tracks, stations and trains |
+| `game/js/render.js` | The frame: depth sorting, scenery, overlays, overview map |
+| `game/js/land.js`, `paint.js` | The painted land with its paths, water, cliffs and shadows, and the textures it is filled with |
+| `game/js/cast.js` | What rides and stalls look like to the sun (their shadows) |
+| `game/js/light.js` | Evening light: the colour of the sky and the pools of light round lamps, stalls and rides |
+| `game/js/draw.js`, `kit.js` | The pencils everything is drawn with, the pictures that are kept, and building parts (boards, bricks, windows) |
+| `game/js/rides.js`, `stalls.js`, `station.js`, `gate.js`, `scenery.js` | Pictures of rides, stalls, stations, the park gate and bridges, plants and lamps |
+| `game/js/boxes.js` | How far each kept picture reaches; written by `tools/boxes.mjs` |
+| `game/js/people.js`, `crowd.js` | How guests, riders and staff look, and the crowd as it walks about |
+| `game/js/life.js` | Boats, balloons, birds, butterflies and ducks |
+| `game/js/track.js` | Pictures of coaster tracks and trains |
 | `game/js/iso.js` | Shared isometric maths and colour helpers |
 | `game/js/fx.js` | Particles, floating numbers, confetti, fireworks, rain and snow |
+| `game/js/feel.js` | How building feels: vibration, the bump when something lands, plants that spring up |
+| `game/js/sprites.js`, `toolart.js`, `icons.js`, `logo.js` | Pictures for the interface: the build menu, the tool bar, icons, the sign over the menu |
 | `game/js/ui.js` | Toolbar, panels, coaster builder, mouse and touch input |
 | `game/js/i18n.js` | All text, English and German |
 | `game/js/audio.js` | Music, background sounds and effects: plays the recordings in `game/audio`, with Web Audio tones as a stand-in |

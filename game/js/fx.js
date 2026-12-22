@@ -5,6 +5,7 @@ import { S } from './world.js';
 const parts = []; // world space: {x, y, vx, vy, g, life, max, r, col, glow, grow}
 const floats = []; // world space: {x, y, text, col, life}
 const shells = []; // fireworks on their way up
+const flash = []; // the short flash of a rocket that bursts
 const conf = []; // screen space confetti
 let wet = 0, snowy = 0, showT = 0, clock = 0;
 export const fxHooks = { bang: null };
@@ -45,12 +46,16 @@ function launch(cx, cy, span) {
   const x = cx + rnd(-span, span) * 0.42, y = cy + rnd(0, 0.15) * span;
   shells.push({ x, y, vy: -rnd(270, 370), life: 0, fuse: rnd(0.75, 1.05), col: COLS[(Math.random() * 7) | 0] });
 }
+/** A burst: a ball in two colours, a ring round a small ball, or a willow whose golden trails hang down. */
 function explode(s) {
-  const n = 46, ring = Math.random() < 0.4, c2 = COLS[(Math.random() * 7) | 0];
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * 6.283 + rnd(0, 0.2), sp = ring ? 150 : rnd(40, 170);
-    parts.push({ x: s.x, y: s.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.8, g: 60, drag: 1.6, life: 0, max: rnd(0.9, 1.5), r: rnd(1.8, 2.8), col: i % 3 ? s.col : c2, grow: 0, a: 1, glow: true });
+  const kind = Math.random(), c2 = COLS[(Math.random() * 7) | 0], add = (a, sp, col, max, g, drag, r, tail) => parts.push({ x: s.x, y: s.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.86, g, drag, life: 0, max, r, col, grow: 0, a: 1, glow: true, tail });
+  if (kind < 0.24) for (let i = 0; i < 40; i++) add((i / 40) * 6.283 + rnd(0, 0.15), rnd(100, 215), i % 5 ? '#ffd27a' : '#fff3c4', rnd(1.5, 2.1), 74, 1.9, 1.5, 0.34);
+  else {
+    const ring = kind < 0.55, n = ring ? 36 : 40;
+    for (let i = 0; i < n; i++) add((i / n) * 6.283 + (ring ? 0 : rnd(0, 0.2)), ring ? 215 : rnd(120, 240), s.col, rnd(1.15, 1.6), 56, 1.8, 2.3, 0.3);
+    for (let i = 0; i < 22; i++) add((i / 22) * 6.283 + rnd(0, 0.28), rnd(20, ring ? 100 : 130), i % 4 ? c2 : '#ffffff', rnd(0.8, 1.3), 56, 1.8, 2, 0.24);
   }
+  flash.push({ x: s.x, y: s.y, life: 0, col: s.col });
   if (fxHooks.bang) fxHooks.bang();
 }
 
@@ -72,6 +77,7 @@ export function updateFx(dt, cx, cy, span, show = true) {
     s.life += dt; s.y += s.vy * dt; s.vy += 160 * dt;
     if (s.life >= s.fuse) { explode(s); shells.splice(i, 1); }
   }
+  for (let i = flash.length - 1; i >= 0; i--) if ((flash[i].life += dt) > 1.1) flash.splice(i, 1);
   for (let i = parts.length - 1; i >= 0; i--) {
     const p = parts[i];
     p.life += dt;
@@ -112,25 +118,44 @@ export function drawFxWorld(ctx, zoom) {
   }
 }
 /** Glowing things, drawn after the night shade so they stay bright. */
+const glows = {};
+function glowSprite(col) {
+  if (glows[col]) return glows[col];
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'), q = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  q.addColorStop(0, '#ffffff'); q.addColorStop(0.1, col); q.addColorStop(0.34, col + '66'); q.addColorStop(1, col + '00');
+  g.fillStyle = q; g.fillRect(0, 0, 64, 64);
+  return (glows[col] = c);
+}
 export function drawFxGlow(ctx) {
-  if (!shells.length && !parts.some((p) => p.glow)) return;
+  if (!shells.length && !flash.length && !parts.some((p) => p.glow)) return;
+  // the light of a burst, soft at its edge
   ctx.globalCompositeOperation = 'lighter';
+  for (const f of flash) {
+    const k = f.life / 1.1, r = 90 + 90 * Math.sqrt(k);
+    ctx.globalAlpha = f.life < 0.14 ? 0.95 : 0.5 * (1 - k); ctx.drawImage(glowSprite(f.col), f.x - r, f.y - r, r * 2, r * 2);
+  }
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.lineCap = 'round';
   for (const s of shells) {
-    ctx.fillStyle = 'rgba(255,240,200,0.9)';
-    ctx.beginPath(); ctx.arc(s.x, s.y, 2.2, 0, 6.3); ctx.fill();
-    ctx.fillStyle = 'rgba(255,220,160,0.25)';
-    ctx.fillRect(s.x - 1, s.y, 2, 16);
+    // the trail of a rocket on its way up flickers and gets thinner
+    for (let k = 5; k > 0; k--) { ctx.fillStyle = `rgba(255,206,120,${0.75 - k * 0.13})`; ctx.fillRect(s.x - 1.2 + k * 0.16 + Math.sin(s.life * 60 + k * 2) * 0.7, s.y - s.vy * 0.014 * k, 2.4 - k * 0.32, -s.vy * 0.016); }
+    ctx.fillStyle = '#fff6d8'; ctx.beginPath(); ctx.arc(s.x, s.y, 2, 0, 6.3); ctx.fill();
   }
   for (const p of parts) {
     if (!p.glow) continue;
-    const a = 1 - p.life / p.max;
-    ctx.globalAlpha = a; ctx.fillStyle = p.col;
-    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.3); ctx.fill();
-    ctx.globalAlpha = a * 0.25;
-    ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 3, 0, 6.3); ctx.fill();
+    const u = p.life / p.max, a = u < 0.6 ? 1 : 1 - (u - 0.6) / 0.4;
+    if (p.tail) { // a spark: its trail in its colour, a bright head; near its end it flickers
+      const t = Math.min(p.tail, p.life * 0.8), q = (Math.exp(p.drag * t) - 1) / p.drag, x = p.x - p.vx * q, y = p.y - (p.vy - p.g * t * 0.5) * q, mx = p.x - p.vx * q * 0.45, my = p.y - (p.vy - p.g * t * 0.2) * q * 0.45;
+      ctx.strokeStyle = p.col;
+      ctx.globalAlpha = a * 0.4; ctx.lineWidth = p.r * 0.8; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(x, y); ctx.stroke();
+      ctx.globalAlpha = a * (u > 0.65 && ((p.life * 24 + p.r * 40) | 0) % 2 ? 0.4 : 1); ctx.lineWidth = p.r * 1.35; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(mx, my); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (u < 0.4 ? 0.62 : 0.4), 0, 6.3); ctx.fill();
+    } else {
+      ctx.fillStyle = p.col; ctx.globalAlpha = 1 - u; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.3); ctx.fill();
+      ctx.globalAlpha = (1 - u) * 0.25; ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 3, 0, 6.3); ctx.fill();
+    }
   }
   ctx.globalAlpha = 1;
-  ctx.globalCompositeOperation = 'source-over';
 }
 /** Rain, snow and confetti: call with a plain screen transform. */
 export function drawFxScreen(ctx, w, h) {
