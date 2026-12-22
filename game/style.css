@@ -399,6 +399,8 @@ table.fin .pos { color: var(--good); }
 .m-foot { justify-content: center; gap: 12px; }
 .m-foot .btn { flex: 0 0 auto; min-height: 42px; }
 .m-foot .btn.icon { width: 42px; }
+/* the round buttons move to the next row together, never one of them alone */
+.m-ic { display: flex; flex: none; gap: inherit; }
 .m-foot .btn.off { --face: #cfc4de; --face2: #a89bbd; color: #6a5d88; }
 .m-foot .btn.off::after { content: ""; position: absolute; left: 7px; right: 7px; top: 50%; height: 3px; margin-top: -1.5px; border-radius: 2px; background: var(--red); transform: rotate(-42deg); box-shadow: 0 0 0 1.5px #fff; }
 /* the parks as posters, pinned to the fence */
