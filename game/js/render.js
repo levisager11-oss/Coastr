@@ -1,38 +1,39 @@
 // Isometric renderer: backdrop, terrain, paths, scenery, rides, coasters, guests, light and overlays.
-import { N, DX, DY, RIDES, SCN, SCENERY, COASTERS, isPlat, wetRide } from './data.js';
+import { N, DX, DY, SCN, SCENERY, COASTERS, isPlat, wetRide } from './data.js';
 import { S, idx, inB, accessTiles, walkH } from './world.js';
 import { posAt, trainDist, STATION_HEAD, CAR_LEN, endState, bankAt, corkAngle } from './coaster.js';
 import { guestPos, queueLine } from './guests.js';
 import { darkness, trainsOf } from './sim.js';
 import * as SP from './sprites.js';
+import { drawEntrance, drawBridge } from './gate.js';
+import { drawAround, drawBirds, flutter, pondLife } from './life.js';
+import { setStage, setRich, bent, canMake, make } from './draw.js';
+import { BOX } from './boxes.js';
+import { crowdFrame, drawGuest, drawLitter, drawEmote } from './crowd.js';
+import { PIC, MOVES, paintScenery, moveScenery, setTuft } from './scenery.js';
 import { drawFxWorld, drawFxGlow, drawFxScreen, fxWet, fxSnow } from './fx.js';
-import { drawPiece, drawCar, stationRoof, setTrackDetail, coasterThumb, trackPictures, loopFarHalf } from './track.js';
-import { isoX, isoY, heff, shade, mix, rectPath } from './iso.js';
+import { drawPiece, drawCar, stationRoof, setTrackDetail, coasterThumb, trackPictures, loopFarHalf, lit } from './track.js';
+import { isoX, isoY, heff, shade, rectPath } from './iso.js';
+import { themeOf, QUEUE, hash, groundFrame, tilesAgain, covers, cliffDrop, setShapes } from './land.js';
+import { solidsOf } from './cast.js';
+import { calm, grow, FALL } from './feel.js';
+import { clearLights, pool, halo, drawLight, RIDE_GLOW, TRACK_GLOW, WARM, COOL, PINK, FIRE } from './light.js';
 import { room, COLORS, playerName } from './net.js';
 
-export { isoX, isoY, shade, drawPiece, coasterThumb };
+export { isoX, isoY, shade, drawPiece, coasterThumb, themeOf };
 
-const { drawRide, drawStall, drawScenery, setOrigin, RIDE_TOP } = SP;
+const { drawRide, drawStall, setOrigin, RIDE_TOP } = SP;
 
 export const cam = { x: 0, y: 600, zoom: 1 };
 export const view = { w: 800, h: 600, dpr: 1 };
 // Settings that only change the picture. q = 0 (everything) to 3 (plainest): main.js lowers it by
 // itself when frames take too long, unless auto is off.
-// ground: false draws the ground straight to the screen every frame (to compare against the kept picture).
 // dark: when set (0 to 1), how dark it is drawn whatever the time of day (the photo mode's day and night).
-export const look = { night: true, q: 0, auto: true, ground: true, dark: null };
+export const look = { night: true, q: 0, auto: true, dark: null };
 // world to device pixels for the frame being drawn: x * a + e, y * a + f (e and f are whole pixels)
 export const px = { a: 1, e: 0, f: 0 };
-/** Copies a picture made at exactly scale px.a, with its top left corner at world point (wx, wy). */
-function blit(ctx, cv, wx, wy) {
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.drawImage(cv, Math.round(wx * px.a + px.e), Math.round(wy * px.a + px.f));
-  ctx.setTransform(px.a, 0, 0, px.a, px.e, px.f);
-}
 const HW = 32, HH = 16, ZH = 16;
-const SEA = 0.4; // height of the ground around the park, in levels
 const FONT = 'ui-rounded, "Segoe UI", system-ui, sans-serif';
-
 
 export function toWorld(px, py) {
   return [(px - view.w / 2) / cam.zoom + cam.x, (py - view.h / 2) / cam.zoom + cam.y];
@@ -54,7 +55,7 @@ export function pickTile(px, py) {
 }
 export function objTop(o) {
   if (o.kind === 'coaster') return 3.3;
-  return o.kind === 'stall' ? 2.4 : RIDE_TOP[o.type] || 3;
+  return o.kind === 'stall' ? 3.2 : RIDE_TOP[o.type] || 3;
 }
 export function objCenter(o) {
   if (o.kind === 'coaster') {
@@ -114,222 +115,6 @@ export function pickThing(px, py) {
   return bc ? { kind: 'obj', id: bc.id } : null;
 }
 
-// ---------- colours ----------
-// One look per kind of scenario. ground / hi = low and high land, side = cliff faces (left, right),
-// far = the land or sea around the park (top and bottom of the screen), mark = little strokes on it.
-const THEMES = {
-  meadow: {
-    ground: '#7cc653', hi: '#b3ea8f', sideL: '#c99b5f', sideR: '#a87c48', lip: '#62a83f', shore: '#e6d7a0', water: '#55bdf0', deep: '#3fa6e2',
-    foam: 'rgba(255,255,255,0.75)', far: ['#3795d6', '#6cc4ef'], mark: 'rgba(255,255,255,0.42)', sea: true,
-    path: '#f1dfb5', pathEdge: '#c9ad78', tuft: '#5aa83d', dots: ['#ffffff', '#ffd23f', '#ff8fab'],
-  },
-  lagoon: {
-    ground: '#74c768', hi: '#b2eba2', sideL: '#d8b877', sideR: '#b79655', lip: '#58a850', shore: '#f2e4b4', water: '#45cbd9', deep: '#27acc9',
-    foam: 'rgba(255,255,255,0.8)', far: ['#1f93c4', '#5fd0e2'], mark: 'rgba(255,255,255,0.45)', sea: true,
-    path: '#f4e6c2', pathEdge: '#cdb27f', tuft: '#4f9f48', dots: ['#ffffff', '#ffd23f', '#ff70a6'],
-  },
-  desert: {
-    ground: '#e6c483', hi: '#f7e6ba', sideL: '#cf8e5a', sideR: '#ae6c41', lip: '#d1a765', shore: '#c9d6a0', water: '#3fc6c4', deep: '#27aeb3',
-    foam: 'rgba(255,255,255,0.7)', far: ['#e9cc90', '#f5e3b8'], mark: 'rgba(176,128,70,0.3)', sea: false,
-    path: '#d99f76', pathEdge: '#a8704b', tuft: '#c9a45f', dots: ['#b98d57', '#f3d9a4', '#a3b86c'], ripple: true,
-  },
-  snow: {
-    ground: '#e8f0f9', hi: '#ffffff', sideL: '#a3b4c9', sideR: '#8598b0', lip: '#cfdceb', shore: '#d5e6f4', water: '#8fd3f2', deep: '#6dbde6',
-    foam: 'rgba(255,255,255,0.9)', far: ['#6eb4e0', '#b6e0f5'], mark: 'rgba(255,255,255,0.7)', sea: true,
-    path: '#cdbb9c', pathEdge: '#9c8a6b', tuft: '#c9d8e8', dots: ['#ffffff', '#d6e6f5', '#ffffff'], ripple: true,
-  },
-  // version 4: the Midnight Fair (a bluish moonlit meadow), Red Canyon, Volcano Isle (black cliffs and beaches) and Rooftop City
-  dusk: {
-    ground: '#5f9e6b', hi: '#93c99a', sideL: '#8c7a62', sideR: '#6e5e4a', lip: '#4f8a5c', shore: '#cfc39c', water: '#4a8fd0', deep: '#3a78bb',
-    foam: 'rgba(220,235,255,0.7)', far: ['#2b4f86', '#4d78b0'], mark: 'rgba(220,235,255,0.35)', sea: true,
-    path: '#e2d5b4', pathEdge: '#ae9d78', tuft: '#4c8a57', dots: ['#fff6c8', '#c9b8ff', '#9be7ff'],
-  },
-  canyon: {
-    ground: '#dc8f5a', hi: '#f4c08f', sideL: '#c0603f', sideR: '#97452d', lip: '#c97a48', shore: '#d8c08e', water: '#3fb6c9', deep: '#2a98b2',
-    foam: 'rgba(255,255,255,0.7)', far: ['#e7a877', '#f5d2a6'], mark: 'rgba(160,80,40,0.28)', sea: false,
-    path: '#f3dcb5', pathEdge: '#c79c6c', tuft: '#b8693c', dots: ['#a3b86c', '#f3d9a4', '#c95d3c'], ripple: true,
-  },
-  volcano: {
-    ground: '#62ad52', hi: '#a5db8b', sideL: '#5a5363', sideR: '#423c4b', lip: '#4e9142', shore: '#5d5866', water: '#2ec4d2', deep: '#1aa2c2',
-    foam: 'rgba(255,255,255,0.8)', far: ['#1487bb', '#4fd0e2'], mark: 'rgba(255,255,255,0.45)', sea: true,
-    path: '#e6d8bd', pathEdge: '#b7a37f', tuft: '#3f9338', dots: ['#ff70a6', '#ffd23f', '#ffffff'], peak: '#6d6577',
-  },
-  city: {
-    ground: '#aeb6c2', hi: '#dde2ea', sideL: '#c98a6c', sideR: '#a1654e', lip: '#959eac', shore: '#a3abb8', water: '#3a8fc8', deep: '#2b76ae',
-    foam: 'rgba(255,255,255,0.7)', far: ['#3f78b0', '#7db0de'], mark: 'rgba(255,255,255,0.4)', sea: true,
-    path: '#f1e9d6', pathEdge: '#bfb39a', tuft: '#8f99a8', dots: ['#ffffff', '#c9d1de', '#ffd23f'], ripple: true, windows: true,
-  },
-};
-for (const k in THEMES) {
-  const T = THEMES[k];
-  T.pal = [];
-  for (let l = 0; l < 7; l++) {
-    // (peak: high ground turns to that colour instead of getting lighter, like the bare rock of a volcano)
-    const base = T.peak && l >= 3 ? mix(mix(T.ground, T.hi, 0.2), T.peak, Math.min(1, (l - 2) / 3)) : mix(T.ground, T.hi, (l / 6) * 0.85);
-    T.pal.push([base, shade(base, -0.035), shade(base, -0.06), shade(base, 0.05)]);
-  }
-  T.pathB = shade(T.path, -0.04); T.lipR = shade(T.lip, -0.08); T.stairL = shade(T.path, -0.1); T.stairR = shade(T.path, -0.18);
-  T.shoreB = shade(T.shore, -0.04);
-}
-export const themeOf = (name) => THEMES[name] || THEMES.meadow;
-// ---------- drawing helpers ----------
-const hash = (x, y) => { let h = (x * 374761393 + y * 668265263) >>> 0; h = ((h ^ (h >> 13)) * 1274126177) >>> 0; return (h & 0xffff) / 65536; };
-
-// ---------- guests ----------
-const HATS = ['#ef476f', '#ffd23f', '#06d6a0', '#3b8ed0', '#9b5de5'];
-// Guests are drawn from small pictures made once per look and pose (see drawGuest), sized to the screen.
-const GW = 18, GH = 28, GY = 23; // picture size and where the feet are, in world units
-const guestPics = new Map();
-let guestScale = 0, picUntil = 0;
-function guestBody(ctx, g, sx, sy, step, hop, cheer, sick, k) {
-  ctx.fillStyle = 'rgba(0,0,0,0.18)';
-  ctx.beginPath(); ctx.ellipse(sx, sy, 4.4 * k, 2.2 * k, 0, 0, 6.3); ctx.fill();
-  const bob = Math.abs(step) * 0.8 + hop;
-  const by = sy - bob;
-  // legs
-  ctx.strokeStyle = '#3d405b'; ctx.lineWidth = 1.9 * k; ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(sx - 1.4 * k, by - 4.5 * k); ctx.lineTo(sx - 1.4 * k - step * 1.5, sy - 0.5 - hop);
-  ctx.moveTo(sx + 1.4 * k, by - 4.5 * k); ctx.lineTo(sx + 1.4 * k + step * 1.5, sy - 0.5 - hop);
-  ctx.stroke();
-  // arms
-  ctx.strokeStyle = g.skin; ctx.lineWidth = 1.5 * k;
-  ctx.beginPath();
-  if (cheer) {
-    ctx.moveTo(sx - 3 * k, by - 9.5 * k); ctx.lineTo(sx - 5 * k, by - 14 * k);
-    ctx.moveTo(sx + 3 * k, by - 9.5 * k); ctx.lineTo(sx + 5 * k, by - 14 * k);
-  } else {
-    ctx.moveTo(sx - 3.1 * k, by - 9.6 * k); ctx.lineTo(sx - 3.6 * k + step * 1.2, by - 5.4 * k);
-    ctx.moveTo(sx + 3.1 * k, by - 9.6 * k); ctx.lineTo(sx + 3.6 * k - step * 1.2, by - 5.4 * k);
-  }
-  ctx.stroke();
-  // body
-  ctx.fillStyle = g.shirt;
-  ctx.beginPath(); ctx.roundRect(sx - 3 * k, by - 11 * k, 6 * k, 7.4 * k, 2.2 * k); ctx.fill();
-  ctx.strokeStyle = 'rgba(30,20,50,0.4)'; ctx.lineWidth = 0.7; ctx.stroke();
-  // head
-  const hy = by - 13.8 * k;
-  ctx.fillStyle = sick ? '#9fcf6a' : g.skin;
-  ctx.beginPath(); ctx.arc(sx, hy, 3.1 * k, 0, 6.3); ctx.fill();
-  ctx.fillStyle = g.hair;
-  ctx.beginPath(); ctx.arc(sx, hy - 0.6 * k, 3.1 * k, Math.PI, 0); ctx.fill();
-  if (g.hat) {
-    ctx.fillStyle = HATS[g.hat - 1];
-    ctx.beginPath(); ctx.arc(sx, hy - 1.2 * k, 3.3 * k, Math.PI, 0); ctx.fill();
-    ctx.fillRect(sx - 1 * k, hy - 1.9 * k, 5.6 * k, 1.3 * k);
-  }
-}
-function drawGuest(ctx, g, sx, sy, sel, time, rain) {
-  const walking = g.st === 'walk';
-  const step = walking ? Math.sin(g.walk) : 0;
-  const k = g.id % 7 === 0 ? 0.82 : 1; // some guests are children
-  if (sel) {
-    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.ellipse(sx, sy, 8, 4, 0, 0, 6.3); ctx.stroke();
-  }
-  if (!fine) {
-    // far away a guest is just a shirt and a head
-    ctx.fillStyle = 'rgba(0,0,0,0.18)';
-    ctx.beginPath(); ctx.ellipse(sx, sy, 4.4 * k, 2.2 * k, 0, 0, 6.3); ctx.fill();
-    ctx.fillStyle = g.shirt; ctx.fillRect(sx - 3 * k, sy - 11 * k, 6 * k, 10 * k);
-    ctx.fillStyle = g.skin; ctx.beginPath(); ctx.arc(sx, sy - 13.8 * k, 3.1 * k, 0, 6.3); ctx.fill();
-    return;
-  }
-  const cheer = g.emT > 1.6 && (g.em === 'star' || g.em === 'smile');
-  const hop = cheer ? Math.abs(Math.sin((g.emT - 1.6) * 8)) * 3 : 0;
-  const bob = Math.abs(step) * 0.8 + hop;
-  const by = sy - bob, hy = by - 13.8 * k;
-  if (guestScale) {
-    // a ready-made picture of this guest in the nearest of a few poses
-    const sq = Math.round(step * 3), hq = Math.round(hop), sick = g.nausea > 70 ? 1 : 0;
-    if (g.lookHat !== g.hat || !g.look) { g.lookHat = g.hat; g.look = g.shirt + g.skin + g.hair + (g.hat || 0) + k; }
-    let poses = guestPics.get(g.look);
-    if (!poses) { if (guestPics.size > 700) guestPics.clear(); poses = []; guestPics.set(g.look, poses); }
-    const pi = sq + 3 + 7 * hq + 28 * (cheer ? 1 : 0) + 56 * sick;
-    let cv = poses[pi];
-    if (!cv && performance.now() < picUntil) {
-      const s = guestScale;
-      cv = poses[pi] = document.createElement('canvas');
-      cv.width = Math.ceil(GW * s); cv.height = Math.ceil(GH * s);
-      const gc = cv.getContext('2d');
-      gc.setTransform(s, 0, 0, s, 0, 0);
-      guestBody(gc, g, GW / 2, GY, sq / 3, hq, cheer, sick, k);
-    }
-    if (!cv) guestBody(ctx, g, sx, sy, step, hop, cheer, g.nausea > 70, k);
-    else if (guestScale === px.a) blit(ctx, cv, sx - GW / 2, sy - GY); else ctx.drawImage(cv, sx - GW / 2, sy - GY, GW, GH);
-  } else guestBody(ctx, g, sx, sy, step, hop, cheer, g.nausea > 70, k);
-  if (g.crew) { crewKit(ctx, g, sx, by, sy, hy, time); return; }
-  if (g.gift) {
-    const cols = ['#ef476f', '#ffd23f', '#06d6a0', '#3b8ed0', '#9b5de5'];
-    const bx = sx + 5 + Math.sin(g.walk * 0.3 + time) * 1.2, byy = sy - 27 - bob;
-    ctx.strokeStyle = 'rgba(60,60,60,0.6)'; ctx.lineWidth = 0.6;
-    ctx.beginPath(); ctx.moveTo(sx + 3, by - 8); ctx.lineTo(bx, byy + 4); ctx.stroke();
-    ctx.fillStyle = cols[g.gift - 1];
-    ctx.beginPath(); ctx.ellipse(bx, byy, 3.5, 4.3, 0, 0, 6.3); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.55)';
-    ctx.beginPath(); ctx.ellipse(bx - 1.1, byy - 1.4, 1, 1.4, 0, 0, 6.3); ctx.fill();
-  } else if (rain && g.id % 3) {
-    const uy = hy - 6.5 * k;
-    ctx.strokeStyle = '#5b4636'; ctx.lineWidth = 0.9;
-    ctx.beginPath(); ctx.moveTo(sx + 2.5, by - 7 * k); ctx.lineTo(sx + 2.5, uy); ctx.stroke();
-    ctx.fillStyle = HATS[g.id % 5];
-    ctx.beginPath(); ctx.ellipse(sx + 2.5, uy, 7.5, 3.4, 0, Math.PI, 0); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.35)';
-    ctx.beginPath(); ctx.ellipse(sx + 2.5, uy, 2.6, 3.4, 0, Math.PI, 0); ctx.fill();
-  }
-}
-// What marks out the staff: a handyman's broom, a mechanic's toolbox and spanner, an entertainer's bear ears and balloons.
-function crewKit(ctx, g, sx, by, sy, hy, time) {
-  const work = g.st === 'work';
-  ctx.lineCap = 'round';
-  if (g.crew === 'clean') {
-    const sw = work ? Math.sin(g.walk) * 4 : 0, bx = sx + 6 + sw;
-    ctx.strokeStyle = '#8a5a35'; ctx.lineWidth = 1.3;
-    ctx.beginPath(); ctx.moveTo(sx + 3.4, by - 8); ctx.lineTo(bx, sy - 1.5); ctx.stroke();
-    ctx.fillStyle = '#ffd23f';
-    ctx.beginPath(); ctx.moveTo(bx - 2.6, sy - 2.4); ctx.lineTo(bx + 2.6, sy - 2.4); ctx.lineTo(bx + 3.4, sy + 1); ctx.lineTo(bx - 3.4, sy + 1); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#ffffff'; ctx.fillRect(sx - 3, by - 7.4, 6, 1.5);
-  } else if (g.crew === 'mech') {
-    ctx.fillStyle = '#ffd23f'; ctx.fillRect(sx - 3, by - 7.4, 6, 1.5);
-    if (work) {
-      const a = Math.sin(g.walk) * 0.7 - 0.9, wx = sx + 3.2 + Math.cos(a) * 6, wy = by - 9 + Math.sin(a) * 6;
-      ctx.strokeStyle = '#c9d1de'; ctx.lineWidth = 1.8;
-      ctx.beginPath(); ctx.moveTo(sx + 3.2, by - 9); ctx.lineTo(wx, wy); ctx.stroke();
-      ctx.fillStyle = '#ffd23f';
-      for (let k = 0; k < 3; k++) { const ph = (time * 2.3 + k / 3) % 1, an = k * 2.1 + ph; ctx.fillRect(wx + Math.cos(an) * ph * 7 - 0.8, wy + Math.sin(an) * ph * 7 - 0.8, 1.6, 1.6); }
-    } else {
-      ctx.fillStyle = '#d63a5f'; ctx.fillRect(sx + 2.6, by - 4.4, 5.2, 3.6);
-      ctx.strokeStyle = '#2b2d42'; ctx.lineWidth = 0.9;
-      ctx.beginPath(); ctx.moveTo(sx + 3.8, by - 4.4); ctx.lineTo(sx + 3.8, by - 5.8); ctx.lineTo(sx + 6.6, by - 5.8); ctx.lineTo(sx + 6.6, by - 4.4); ctx.stroke();
-    }
-  } else {
-    ctx.fillStyle = '#c98b5a';
-    ctx.beginPath(); ctx.arc(sx - 2.6, hy - 2.8, 1.7, 0, 6.3); ctx.arc(sx + 2.6, hy - 2.8, 1.7, 0, 6.3); ctx.fill();
-    ctx.fillStyle = '#ef476f';
-    ctx.beginPath(); ctx.moveTo(sx, by - 10.2); ctx.lineTo(sx - 2.4, by - 11.6); ctx.lineTo(sx - 2.4, by - 8.8); ctx.closePath(); ctx.moveTo(sx, by - 10.2); ctx.lineTo(sx + 2.4, by - 11.6); ctx.lineTo(sx + 2.4, by - 8.8); ctx.closePath(); ctx.fill();
-    const cols = ['#ef476f', '#3b8ed0', '#06d6a0'];
-    ctx.strokeStyle = 'rgba(60,60,60,0.6)'; ctx.lineWidth = 0.6;
-    for (let k = 0; k < 3; k++) {
-      const bx = sx + 4 + k * 3.4 + Math.sin(g.walk * 0.3 + time + k) * 1.1, byy = hy - 13 - (k === 1 ? 3 : 0);
-      ctx.beginPath(); ctx.moveTo(sx + 3.2, by - 8); ctx.lineTo(bx, byy + 4); ctx.stroke();
-      ctx.fillStyle = cols[k];
-      ctx.beginPath(); ctx.ellipse(bx, byy, 3, 3.8, 0, 0, 6.3); ctx.fill();
-    }
-  }
-}
-// Litter on a path: a few scraps, more of them the worse it is.
-const TRASH = ['#ffffff', '#ffd23f', '#ef476f', '#8ed1fc', '#f4e3c0', '#c9d1de'];
-function drawLitter(ctx, x, y, i, l) {
-  const z = walkH(i);
-  for (let k = 0; k < l * 2; k++) {
-    const u = 0.14 + hash(x * 7 + k, y * 3 + k * 5) * 0.72, v = 0.14 + hash(y * 11 + k * 3, x + k) * 0.72;
-    const px0 = isoX(x + u, y + v), py0 = isoY(x + u, y + v, z);
-    ctx.fillStyle = TRASH[(x * 3 + y * 5 + k) % 6];
-    if (k % 3 === 0) { ctx.beginPath(); ctx.moveTo(px0 - 2.2, py0); ctx.lineTo(px0 - 0.4, py0 - 2); ctx.lineTo(px0 + 2.2, py0 - 0.6); ctx.lineTo(px0 + 0.8, py0 + 1.4); ctx.closePath(); ctx.fill(); }
-    else if (k % 3 === 1) ctx.fillRect(px0 - 1.3, py0 - 2.6, 2.6, 3.2);
-    else { ctx.beginPath(); ctx.ellipse(px0, py0, 2.4, 1.3, 0.5, 0, 6.3); ctx.fill(); }
-  }
-}
 // A spanner on the badge of a ride that has broken down.
 function spanner(ctx, x, y, s) {
   ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.4 * s; ctx.lineCap = 'round';
@@ -337,53 +122,13 @@ function spanner(ctx, x, y, s) {
   ctx.lineWidth = 1.8 * s;
   ctx.beginPath(); ctx.arc(x + 2.8 * s, y - 2.8 * s, 2.3 * s, 0.25 * Math.PI, 1.25 * Math.PI, true); ctx.stroke();
 }
-// The little bubble over a guest who just thought something.
-function drawEmote(ctx, kind, x, y, a) {
-  ctx.globalAlpha = a;
-  ctx.fillStyle = '#fff'; ctx.strokeStyle = 'rgba(40,28,64,0.35)'; ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.arc(x, y, 7.2, 0, 6.3); ctx.fill(); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(x - 2, y + 6.4); ctx.lineTo(x, y + 10); ctx.lineTo(x + 2.4, y + 6.2); ctx.fill();
-  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  const face = (col, mouth) => {
-    ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, 5, 0, 6.3); ctx.fill();
-    ctx.fillStyle = '#2b2d42';
-    ctx.beginPath(); ctx.arc(x - 1.8, y - 1.2, 0.8, 0, 6.3); ctx.arc(x + 1.8, y - 1.2, 0.8, 0, 6.3); ctx.fill();
-    ctx.strokeStyle = '#2b2d42'; ctx.lineWidth = 1;
-    ctx.beginPath();
-    if (mouth > 0) ctx.arc(x, y + 0.6, 2.4, 0.15 * Math.PI, 0.85 * Math.PI);
-    else if (mouth < 0) ctx.arc(x, y + 3.6, 2.2, 1.2 * Math.PI, 1.8 * Math.PI);
-    else { ctx.moveTo(x - 2, y + 2.2); ctx.lineTo(x + 2, y + 2.2); }
-    ctx.stroke();
-  };
-  if (kind === 'smile') face('#ffd23f', 1);
-  else if (kind === 'sick') face('#9fcf6a', -1);
-  else if (kind === 'angry') face('#ef6a6a', -1);
-  else if (kind === 'bored') face('#cfd6e3', 0);
-  else if (kind === 'heart') {
-    ctx.fillStyle = '#ef476f';
-    ctx.beginPath(); ctx.moveTo(x, y + 4); ctx.bezierCurveTo(x - 7, y - 1, x - 3, y - 6, x, y - 2); ctx.bezierCurveTo(x + 3, y - 6, x + 7, y - 1, x, y + 4); ctx.fill();
-  } else if (kind === 'star') {
-    ctx.fillStyle = '#ffb703';
-    ctx.beginPath();
-    for (let k = 0; k < 10; k++) { const r = k % 2 ? 2.2 : 5, an = -Math.PI / 2 + (k * Math.PI) / 5; ctx.lineTo(x + Math.cos(an) * r, y + Math.sin(an) * r); }
-    ctx.closePath(); ctx.fill();
-  } else {
-    const txt = kind === 'money' ? '$' : kind === 'zzz' ? 'z' : kind === 'clock' ? '…' : '!';
-    ctx.fillStyle = kind === 'money' ? '#d63a5f' : kind === 'zzz' ? '#3b8ed0' : '#f78c1f';
-    ctx.font = `900 10px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(txt, x, y + 0.5);
-  }
-  ctx.globalAlpha = 1;
-}
-
 // ---------- the frame ----------
 let buckets = new Map();
 const tp = {};
 const trains = []; // flat list for one coaster: time on track, riders, moving (1) or waiting (0)
 let fine = true; // zoomed in far enough for small details to be worth drawing
 const gp = {};
-const lights = [], emotes = [], flashes = [];
-let glowWarm = null, glowCool = null;
+const emotes = [], flashes = [];
 const queueSpot = new Map();
 const platN = new Int16Array(8);
 let queuePv = -1;
@@ -396,40 +141,6 @@ function addBucket(i, item) {
   if (!b) { b = []; buckets.set(i, b); }
   b.push(item);
 }
-function glowSprite(rgb) {
-  if (typeof document === 'undefined') return null;
-  const c = document.createElement('canvas');
-  c.width = c.height = 96;
-  const g = c.getContext('2d'), gr = g.createRadialGradient(48, 48, 0, 48, 48, 48);
-  gr.addColorStop(0, `rgba(${rgb},0.85)`); gr.addColorStop(0.35, `rgba(${rgb},0.34)`); gr.addColorStop(1, `rgba(${rgb},0)`);
-  g.fillStyle = gr; g.fillRect(0, 0, 96, 96);
-  return c;
-}
-
-// The land or sea around the park, with little strokes that stay put as the camera moves.
-// The land or sea around the park. It is fixed to the world and does not move, so the kept picture of
-// the ground and the backdrop drawn straight to the screen (while zooming) look exactly the same.
-function drawBackdrop(ctx, TH, w, h, z, cx = cam.x, cy = cam.y) {
-  const grad = ctx.createLinearGradient(0, (-300 - cy) * z + h / 2, 0, (N * 32 + 300 - cy) * z + h / 2);
-  grad.addColorStop(0, TH.far[0]); grad.addColorStop(1, TH.far[1]);
-  ctx.fillStyle = grad; ctx.fillRect(0, 0, w, h);
-  const step = 110 * Math.max(1, Math.ceil(0.55 / z));
-  const x0 = Math.floor((cx - w / 2 / z) / step) - 1, x1 = Math.ceil((cx + w / 2 / z) / step);
-  const y0 = Math.floor((cy - h / 2 / z) / (step / 2)) - 1, y1 = Math.ceil((cy + h / 2 / z) / (step / 2));
-  ctx.strokeStyle = TH.mark; ctx.lineWidth = Math.max(1.4, 2 * z); ctx.lineCap = 'round';
-  ctx.beginPath();
-  for (let gy = y0; gy <= y1; gy++) for (let gx = x0; gx <= x1; gx++) {
-    const hs = hash(gx, gy);
-    if (hs > 0.62) continue;
-    const wx = (gx + hash(gy, gx)) * step, wy = (gy + hs) * (step / 2);
-    const px = (wx - cx) * z + w / 2, py = (wy - cy) * z + h / 2;
-    const len = (10 + hs * 26) * z;
-    if (TH.sea) { ctx.moveTo(px - len, py); ctx.lineTo(px + len, py); }
-    else { ctx.moveTo(px - len, py + 2 * z); ctx.quadraticCurveTo(px, py - 3 * z, px + len, py + 2 * z); }
-  }
-  ctx.stroke();
-}
-
 // Rides bigger than one tile and coaster loops are not drawn when their front corner tile comes up, or
 // they would cover guests, scenery and track that stand just in front of their sides. Each is drawn
 // between two diagonals of tiles instead: after the last that holds something behind it, before the
@@ -464,6 +175,7 @@ function drawLoop(ctx, c, pi, wx0, wx1, wy0, wy1) {
   if (X < wx0 - 110 || X > wx1 + 110 || Y - 150 > wy1 || Y + 50 < wy0) return;
   const alpha = ui0.editing && ui0.editing !== c.id ? 0.85 : undefined;
   const lc = loopCars.get(c.id * 1024 + pi), far = loopFarHalf(c, pi);
+  if (dark0 > 0.05 && lit(c)) { const col = TRACK_GLOW[c.ctype] ?? WARM; pool(X, Y - 44, 74, col, 0.7, 1); halo(X, Y - 46, 70, col, 0.16); }
   for (let h = 0; h < 2; h++) {
     drawPiece(ctx, c, pi, alpha, undefined, h);
     const cars = lc && lc[h ? 1 - far : far];
@@ -473,78 +185,44 @@ function drawLoop(ctx, c, pi, wx0, wx1, wy0, wy1) {
     }
   }
 }
-let ui0 = { editing: 0 };
+const bigRide = (id) => { const o = S.objs[id]; return !!o && (o.w > 1 || o.h > 1); };
+let ui0 = { editing: 0 }, dark0 = 0;
+let lastZoom = 0, steady = 0; // frames since the zoom last changed
+const again = [], row = [];
 
 export function render(ctx, time, ui) {
   ui0 = ui;
   const { w, h, dpr } = view, z = cam.zoom, TH = themeOf(S.theme);
-  if (S.theme !== stampTheme) { stampTheme = S.theme; stamps.clear(); if (SP.setTuft) SP.setTuft(TH.tuft === '#5aa83d' ? '#3d9a47' : TH.tuft); }
+  if (S.theme !== stampTheme) { stampTheme = S.theme; stamps.clear(); setTuft(TH.tuft === '#5aa83d' ? '#3d9a47' : TH.tuft); }
   const dark = look.dark !== null && look.dark !== undefined ? look.dark : look.night ? darkness() : 0;
+  dark0 = dark;
   if (SP.setNight) SP.setNight(dark);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const detail = z >= 0.6 && look.q < 2;
   fine = z >= 0.6 && look.q < 3; setTrackDetail(fine);
-  // The ground is drawn once into a picture a bit larger than the screen and then only copied, also
-  // while the map is dragged about. It is drawn afresh when the camera leaves it or something changes;
-  // while zooming, when every frame would need a new one, the ground is drawn straight to the screen.
-  const key = z + ',' + w + ',' + h + ',' + dpr + ',' + S.tv + ',' + S.pv + ',' + S.theme + ',' + detail;
   steady = z === lastZoom ? steady + 1 : 0;
   lastZoom = z;
-  const mw = Math.round(Math.max(w, h) * 0.25), mh = mw; // the same spare room both ways, also on a narrow phone
-  const cached = steady >= 2 && look.ground && typeof document !== 'undefined';
-  // The world is placed on whole device pixels. Then the ground picture and every ready-made picture
+  // The world is placed on whole device pixels. Then the ground's picture (land.js) and every ready-made picture
   // (scenery, track, guests) made at this scale is copied pixel for pixel, which is far cheaper than
   // copying it a fraction of a pixel off, and stays crisp.
   const A = dpr * z;
   px.a = A; px.e = Math.round(dpr * w / 2 - cam.x * A); px.f = Math.round(dpr * h / 2 - cam.y * A);
-  if (cached) {
-    const fits = (cx, cy) => Math.abs(cam.x - cx) * z <= mw - 2 && Math.abs(cam.y - cy) * z <= mh - 2;
-    const nx = nextGround;
-    if (nx && nx.key !== key) nextGround = null;
-    if (key !== groundKey || !fits(gcx, gcy)) {
-      // the next picture takes over if it is ready; otherwise one is drawn now, in one go
-      if (nx && nx.done && nx.key === key && fits(nx.cx, nx.cy)) useGround(nx);
-      else drawGround(TH, w + 2 * mw, h + 2 * mh, z, dpr, detail, key);
-      nextGround = null;
-    } else {
-      // Moving away from the middle of the picture: start the next one, centred further along the
-      // way the camera goes, and draw a few rows of it per frame so it is ready before it is needed.
-      const dx = (cam.x - gcx) * z, dy = (cam.y - gcy) * z;
-      if (!nextGround && (Math.abs(dx) > mw * 0.35 || Math.abs(dy) > mh * 0.35)) {
-        const cx = cam.x + Math.max(-mw * 0.6, Math.min(mw * 0.6, dx)) / z, cy = cam.y + Math.max(-mh * 0.6, Math.min(mh * 0.6, dy)) / z;
-        nextGround = startGround(spareGround || document.createElement('canvas'), TH, w + 2 * mw, h + 2 * mh, z, dpr, detail, cx, cy, key);
-        spareGround = null;
-      }
-      const j = nextGround;
-      if (j) {
-        if (!j.done) { stepGround(j, 8); settle(j.cv); }
-        const dOld = Math.hypot(cam.x - gcx, cam.y - gcy), dNew = Math.hypot(cam.x - j.cx, cam.y - j.cy);
-        if (j.done && dNew < dOld && fits(j.cx, j.cy)) { useGround(j); nextGround = null; }
-        else if (j.done && dNew > dOld + mw * 0.3 / z) { spareGround = j.cv; nextGround = null; } // the camera turned back
-      }
-    }
-    // copy just the part that is on screen
-    const cw = ctx.canvas.width, ch = ctx.canvas.height;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.drawImage(ground, gE - px.e, gF - px.f, cw, ch, 0, 0, cw, ch);
-    if (occlTv !== S.tv || occlPv !== S.pv) markOccluders();
-  } else drawBackdrop(ctx, TH, w, h, z);
+  const wk = S.wx ? S.wx.kind : 'sun';
+  groundFrame(ctx, view, cam, px, steady, !!TH.windows && dark > 0.3, (1 - dark * 0.8) * (1 - 0.55 * fxWet()) * (wk === 'sun' ? 0.36 : 0.22));
   ctx.setTransform(A, 0, 0, A, px.e, px.f);
   const wx0 = cam.x - w / 2 / z - 48, wx1 = cam.x + w / 2 / z + 48;
   const wy0 = cam.y - h / 2 / z - 48, wy1 = cam.y + h / 2 / z;
   const rain = fxWet() > 0.5;
-  frameNo++;
-  // still scenery is drawn from ready-made pictures, except close up where the trees' gentle sway shows
-  const stamp = (look.q >= 1 || z < 1.5) && z * dpr <= 3;
-  picUntil = performance.now() + 3; // time this frame may spend making new pictures
-  trackPictures(look.pics === false ? 99 : A, steady >= 2, px, picUntil);
-  if (steady >= 2) stampScale = A;
-  if (typeof document === 'undefined' || z * dpr > 3 || look.pics === false) { guestScale = 0; guestPics.clear(); }
-  else if (steady >= 2 || !guestScale) {
-    const gs = A;
-    if (gs !== guestScale) { guestScale = gs; guestPics.clear(); }
-  }
-  lights.length = 0; emotes.length = 0; flashes.length = 0;
+  const sway = look.q < 1 && z >= 1.25; // close up the trees sway a little
+  trackPictures(look.pics === false ? 99 : A, steady >= 2, px);
+  if (steady >= 2 || !stampScale) stampScale = Math.min(A, 5.2);
+  setStage(ctx, px, stampScale, 3); setRich(look.q < 1, look.q < 3);
+  crowdFrame(px, stampScale);
+  clearLights(); emotes.length = 0; flashes.length = 0;
+
+  // small lives round the park, with what is behind it first
+  const lively = fine && look.q < 2, around = { x0: wx0, x1: wx1, y0: wy0, y1: wy1 };
+  if (lively) drawAround(ctx, around, TH, time, dark, true);
 
   // dynamic things go into per-tile buckets so they sort with the scenery
   buckets.clear();
@@ -604,6 +282,7 @@ export function render(ctx, time, ui) {
       if (c.runs) for (const r of c.runs) { trains.push(r.t, r.riders.length, 1); if (r.t > sm.T - 3.2) arriving = true; }
       if (!arriving && (!c.runs || c.runs.length < trainsOf(c) || !c.runs.length)) trains.push(0, 0, 0);
     }
+    const per = Math.ceil(T.cap / (T.kind === 'train' ? T.cars - 1 : T.cars)); // seats in a car
     for (let q = 0; q < trains.length; q += 3) {
       const moving = trains[q + 2] === 1, head = moving ? trainDist(sm, trains[q]) : STATION_HEAD;
       let riders = trains[q + 1];
@@ -627,14 +306,14 @@ export function render(ctx, time, ui) {
         const v = sm.v[Math.min(sm.segs, tp.k)] || 0, engine = T.kind === 'train' && j === 0;
         const car = {
           car: 1, c, x: tp.x, y: tp.y, z: tp.z, tx: tp.tx, ty: tp.ty, tz: tp.tz, sx, sy, sz, d: tp.x + tp.y + 0.01,
-          riders: engine ? 0 : Math.max(0, Math.min(2, riders)), first: j === 0, last: j === T.cars - 1, n: T.cars, j, time, v: moving ? v : 0,
+          riders: engine ? 0 : Math.max(0, Math.min(per, riders)), first: j === 0, last: j === T.cars - 1, n: T.cars, j, time, v: moving ? v : 0,
           fun: moving && v > 9 && !isPlat(p) && !p.chain ? 1 : 0,
           // a boat throws up spray while it is still fast on level water
           wet: wetRide(c.ctype) && moving && v > 5.5 && !p.chain && p.h0 === p.h1 ? Math.min(1, (v - 5.5) / 4) : 0,
           // a spinning car turns as it goes, more on the way down; it stands still in the station
           spin: T.spin ? dist * 0.45 + Math.sin(dist * 0.11 + j * 1.3) * 1.6 + j * 1.9 : 0,
         };
-        if (!engine) riders -= 2;
+        if (!engine) riders -= per;
         // the on-ride camera flashes as the middle of the train goes by
         if (p.t === 'photo' && moving && j === 1 && Math.abs(tp.u - 0.5) < 0.22) flashes.push(isoX(tp.x, tp.y), isoY(tp.x, tp.y, tp.z + 1.2));
         if (p.t === 'loop') {
@@ -646,7 +325,7 @@ export function render(ctx, time, ui) {
           const tx = Math.max(0, Math.min(N - 1, Math.floor(tp.x))), ty = Math.max(0, Math.min(N - 1, Math.floor(tp.y)));
           addBucket(idx(tx, ty), car);
         }
-        if (j === 0 && moving && dark > 0.05) lights.push(isoX(tp.x, tp.y), isoY(tp.x, tp.y, tp.z + 0.6), 34, 1);
+        if (j === 0 && moving && dark > 0.05) { const lx = isoX(tp.x, tp.y), ly = isoY(tp.x, tp.y, tp.z + 0.5); pool(lx, ly, 46, COOL, 0.9, 0.8); halo(lx, ly, 12, COOL, 0.8); }
       }
       // the camera follows the first train in the list
       if (q === 0 && ui.follow === c.id && posAt(sm, head, tp)) ui.followPos = [isoX(tp.x, tp.y), isoY(tp.x, tp.y, tp.z), tp.k];
@@ -658,14 +337,23 @@ export function render(ctx, time, ui) {
   // what stands on one tile (apart from the ground): scenery, track, a stall, guests and cars, the entrance
   const cell = (x, y, i, sx, sy, he) => {
     const sc = S.scn[i];
+    const over = S.path[i] && S.water[i], by = over ? isoY(x + 0.5, y + 0.5, S.h[i] + 1) : 0;
+    const go = over ? (x > 0 && S.path[i - 1] ? 1 : 0) | (x + 1 < N && S.path[i + 1] ? 2 : 0) | (y > 0 && S.path[i - N] ? 4 : 0) | (y + 1 < N && S.path[i + N] ? 8 : 0) : 0;
+    if (over) { drawBridge(ctx, sx, by, go, S.path[i] === 2 ? QUEUE : null, (x + y) & 1); if (dark > 0.05) pool(sx, by, 40, WARM, 0.45, 0.6); }
     if (S.lit[i] && fine) drawLitter(ctx, x, y, i, S.lit[i]);
     if (sc) {
       // a fence joins up with the fences on the tiles round it: 1 = at x - 1, 2 = x + 1, 4 = y - 1, 8 = y + 1
       const nb = sc === SCN.fence ? (x > 0 && S.scn[i - 1] === sc ? 1 : 0) | (x + 1 < N && S.scn[i + 1] === sc ? 2 : 0) | (y > 0 && S.scn[i - N] === sc ? 4 : 0) | (y + 1 < N && S.scn[i + N] === sc ? 8 : 0) : undefined;
-      if (!STILL[sc]) drawScenery(ctx, sc, sx, sy + HH, time, hash(x, y));
-      else if (stamp) stampScenery(ctx, sc, sx, sy + HH, hash(x, y), dark > 0.3, nb);
-      else drawScenery(ctx, sc, sx, sy + HH, time, stampHash(hash(x, y)), nb); // the same look as its picture
-      if (dark > 0.05 && (sc === SCN.lamp || sc === SCN.torch || sc === SCN.lantern || sc === SCN.neon)) lights.push(sx, sy + HH - 30, sc === SCN.lamp ? 78 : sc === SCN.lantern || sc === SCN.neon ? 64 : 58 + Math.sin(time * 9 + x) * 5, 0);
+      const hsh = hash(x, y), up = grow(i, time);
+      if (up !== 1) { ctx.save(); ctx.translate(sx, sy + HH); ctx.scale(up, up); ctx.translate(-sx, -sy - HH); }
+      stampScenery(ctx, sc, sx, sy + HH, hsh, dark > 0.3, nb, up !== 1 ? 1e-6 : sway && SWAY[sc] ? Math.sin(time * 1.3 + hsh * 20) * 0.022 + Math.sin(time * 2.9 + hsh * 47) * 0.008 : 0);
+      if (BLOOM[sc] && lively) flutter(ctx, sx, sy + HH, time, hsh, dark);
+      if (MOVES[sc] && fine) moveScenery(ctx, sc, sx, sy + HH, time, hsh);
+      if (up !== 1) ctx.restore();
+      if (dark > 0.05 && GLOW[sc]) {
+        const [r, col, top, hr] = GLOW[sc], k = sc === SCN.torch ? 0.9 + Math.sin(time * 9 + x * 3) * 0.1 : 1;
+        pool(sx, sy + HH, r, col, k); halo(sx, sy + HH - top, hr, col, k);
+      }
     }
     let roofs = null;
     if (S.trk.has(i)) {
@@ -677,8 +365,8 @@ export function render(ctx, time, ui) {
         drawPiece(ctx, c, s.p, ui.editing && ui.editing !== c.id ? 0.85 : undefined, i);
         if (isPlat(p)) {
           (roofs || (roofs = [])).push(c, p);
-          if (dark > 0.05) lights.push(sx, sy - 12, 62, 0);
-        }
+          if (dark > 0.05) pool(sx, sy + 6, 62, WARM, 0.7, 0.7);
+        } else if (dark > 0.05 && lit(c) && TRACK_GLOW[c.ctype] !== undefined) pool(sx, isoY(x + 0.5, y + 0.5, (p.h0 + p.h1) / 2), 40, TRACK_GLOW[c.ctype], 0.62, 0.62);
       }
     }
     const oid = S.occ[i];
@@ -693,29 +381,38 @@ export function render(ctx, time, ui) {
         if (e.car) drawCar(ctx, e.c, e);
         else {
           const gx = isoX(e.x, e.y), gy = isoY(e.x, e.y, e.z);
-          drawGuest(ctx, e.g, gx, gy, sel && sel.kind === 'guest' && sel.id === e.g.id, time, rain);
-          if (e.g.emT > 0 && fine) emotes.push(e.g.em, gx, gy - 27, Math.min(1, e.g.emT * 2));
+          drawGuest(ctx, e.g, gx, gy, sel && sel.kind === 'guest' && sel.id === e.g.id, time, rain, fine);
+          if (e.g.emT > 0 && fine) emotes.push(e.g.em, gx, gy - 29, e.g.emT);
         }
       }
     }
-    if (roofs) for (let k = 0; k < roofs.length; k += 2) stationRoof(ctx, roofs[k], roofs[k + 1]);
+    if (over) drawBridge(ctx, sx, by, go, S.path[i] === 2 ? QUEUE : null, (x + y) & 1, true);
+    if (roofs) for (let k = 0; k < roofs.length; k += 2) stationRoof(ctx, roofs[k], roofs[k + 1], time);
     if (x === S.ent.x && y === S.ent.y) {
-      drawEntrance(ctx, x, y, he, time);
-      if (dark > 0.05) lights.push(sx, sy - 10, 90, 0);
+      drawEntrance(ctx, sx, sy + HH, time, FONT, fine);
+      if (dark > 0.05) { pool(sx, sy, 96, WARM, 0.9, 0.7); pool(sx - 8, sy - 30, 46, WARM, 1, 0.9); }
     }
   };
   const drawObj = (o) => {
-    const ox = isoX(o.x + o.w / 2, o.y + o.h / 2), oy = isoY(o.x + o.w / 2, o.y + o.h / 2, o.z);
+    // on a whole device pixel, so what is kept as a picture and what is drawn on top of it fit together exactly
+    const ox = (Math.round(isoX(o.x + o.w / 2, o.y + o.h / 2) * px.a + px.e) - px.e) / px.a, oy = (Math.round(isoY(o.x + o.w / 2, o.y + o.h / 2, o.z) * px.a + px.f) - px.f) / px.a;
     // a new building pops up with a little bounce
-    const age = o.pop ? time - o.pop : 9;
-    const squash = age < 0.45 ? 1 + Math.sin((age / 0.45) * Math.PI) * 0.16 * (1 - age / 0.45) - (age < 0.12 ? (0.12 - age) * 2.5 : 0) : 1;
-    if (squash !== 1) { ctx.save(); ctx.translate(ox, oy); ctx.scale(2 - squash, squash); ctx.translate(-ox, -oy); }
+    // (it falls the last bit, squashes as it lands and settles)
+    const age = o.pop && !calm() ? time - o.pop : 9, down = age - FALL;
+    const lift = down < 0 ? 46 * (1 - Math.max(0, age / FALL) ** 2) : 0;
+    const squash = down < 0 ? 1.06 : down < 0.6 ? 1 - Math.sin(down * 21) * Math.exp(-down * 7.5) * 0.17 : 1;
+    if (squash !== 1) { bent(true); ctx.save(); ctx.translate(ox, oy - lift); ctx.scale(2 - squash, squash); ctx.translate(-ox, -oy); }
     setOrigin(ox, oy);
     if (o.kind === 'ride') drawRide(ctx, o, time); else drawStall(ctx, o, time);
-    if (squash !== 1) ctx.restore();
+    if (squash !== 1) { ctx.restore(); bent(false); }
     if (dark > 0.05 && o.open) {
-      if (o.kind === 'ride') lights.push(ox, oy - (RIDE_TOP[o.type] || 3) * 6, 56 + 20 * (o.w + o.h), 0);
-      else lights.push(ox, oy - 14, 48, 0);
+      const run = o.spin || 0, w = o.w + o.h;
+      if (o.kind === 'ride') {
+        // the ground round it, and its own height
+        const c = RIDE_GLOW[o.type] || WARM, top = (RIDE_TOP[o.type] || 3) * ZH, k = 0.72 + run * (0.16 + 0.1 * Math.sin(time * 5 + o.id));
+        pool(ox, oy + 4, 30 + 25 * w, c, k, 0.6);
+        pool(ox, oy - top * 0.5, 14 + 17 * w, WARM, 0.8, Math.max(0.7, (top * 0.62) / (14 + 17 * w)));
+      } else pool(ox, oy - 4, 66, WARM, 0.95, 0.75);
     }
   };
   for (let d = 0; d <= 2 * N - 2; d++) {
@@ -726,12 +423,17 @@ export function render(ctx, time, ui) {
       if (sx < wx0 - HW || sx > wx1 + HW || sy > wy1 + (S.trk.has(i) ? 460 : S.occ[i] ? 240 : 120)) continue;
       if (sy < wy0 - 40 && sy < wy0 - 40 - cliffDrop(x, y, i, he)) continue;
       // from the picture of the ground, only tiles that can hide something behind them are drawn again
-      if (!cached || occl[i]) drawTile(ctx, TH, x, y, i, he, sx, sy, time, detail);
-      else if (detail && S.water[i] && !S.path[i]) ripple(ctx, x, y, sx, sy, time);
-      const w = lateWait.get(i);
-      if (w) { w.held.push(x, y, i, sx, sy, he); continue; }
-      cell(x, y, i, sx, sy, he);
+      if (covers[i] && !(S.occ[i] && bigRide(S.occ[i]))) again.push(x, y, i); // (the ground of a big ride comes just before the ride)
+      else if (detail && S.water[i] && !S.path[i]) { ripple(ctx, x, y, sx, sy, time); if (lively && !S.trk.has(i)) pondLife(ctx, TH, sx, sy + HH, time, hash(x * 3 + 1, y * 5 + 2)); }
+      row.push(x, y, i, sx, sy, he);
     }
+    if (again.length) { tilesAgain(ctx, again); again.length = 0; }
+    for (let k = 0; k < row.length; k += 6) {
+      const w = lateWait.get(row[k + 2]);
+      if (w) w.held.push(row[k], row[k + 1], row[k + 2], row[k + 3], row[k + 4], row[k + 5]);
+      else cell(row[k], row[k + 1], row[k + 2], row[k + 3], row[k + 4], row[k + 5]);
+    }
+    row.length = 0;
     // the big things that go between this diagonal and the next
     const L = lateAt[d];
     if (L) for (const e of L) {
@@ -739,39 +441,25 @@ export function render(ctx, time, ui) {
         const o = e.o;
         if (S.objs[o.id] !== o) continue;
         const ox = isoX(o.x + o.w / 2, o.y + o.h / 2), oy = isoY(o.x + o.w / 2, o.y + o.h / 2, o.z), r = (o.w + o.h) * 34;
-        if (ox > wx0 - r && ox < wx1 + r && oy - (RIDE_TOP[o.type] || 3) * 8 - 90 < wy1 && oy + r * 0.5 > wy0) drawObj(o);
+        if (ox > wx0 - r && ox < wx1 + r && oy - (RIDE_TOP[o.type] || 3) * 8 - 90 < wy1 && oy + r * 0.5 > wy0) {
+          for (let b = o.y; b < o.y + o.h; b++) for (let a = o.x; a < o.x + o.w; a++) if (covers[idx(a, b)]) again.push(a, b, idx(a, b));
+          if (again.length) { tilesAgain(ctx, again); again.length = 0; }
+          drawObj(o);
+        }
       } else drawLoop(ctx, e.c, e.pi, wx0, wx1, wy0, wy1);
       // a tile in front of the ride that had to wait for it
       if (e.held.length) { for (let k = 0; k < e.held.length; k += 6) cell(e.held[k], e.held[k + 1], e.held[k + 2], e.held[k + 3], e.held[k + 4], e.held[k + 5]); e.held.length = 0; }
     }
   }
+  if (lively) { drawAround(ctx, around, TH, time, dark, false); if (!rain) drawBirds(ctx, around, TH, time, dark); }
   for (let k = 0; k < emotes.length; k += 4) drawEmote(ctx, emotes[k], emotes[k + 1], emotes[k + 2], emotes[k + 3]);
   if (look.q < 1) cloudShadows(ctx, time);
   drawFxWorld(ctx, z);
 
   // weather gloom and night: shade the whole picture, then let the lights shine through
-  const wk = S.wx ? S.wx.kind : 'sun';
   const gloom = Math.max(fxWet(), fxSnow() * 0.35, wk === 'cloud' ? 0.4 : 0) * 0.22;
-  if (dark > 0.01 || gloom > 0.01) {
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const r = Math.round((255 - 165 * dark) * (1 - gloom)), g = Math.round((255 - 146 * dark) * (1 - gloom)), b = Math.round((255 - 78 * dark) * (1 - gloom * 0.7));
-    ctx.globalCompositeOperation = 'multiply';
-    ctx.fillStyle = `rgb(${r},${g},${b})`; ctx.fillRect(0, 0, w, h);
-    ctx.setTransform(px.a, 0, 0, px.a, px.e, px.f);
-    if (dark > 0.05 && lights.length) {
-      if (!glowWarm) { glowWarm = glowSprite('255,205,120'); glowCool = glowSprite('220,235,255'); }
-      if (glowWarm) {
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = Math.min(1, dark * 0.36);
-        for (let k = 0; k < lights.length; k += 4) {
-          const rr = lights[k + 2];
-          ctx.drawImage(lights[k + 3] ? glowCool : glowWarm, lights[k] - rr, lights[k + 1] - rr * 0.7, rr * 2, rr * 1.4);
-        }
-        ctx.globalAlpha = 1;
-      }
-    }
-    ctx.globalCompositeOperation = 'source-over';
-  }
+  drawLight(ctx, view, px, dark, gloom, look.q);
+  ctx.setTransform(px.a, 0, 0, px.a, px.e, px.f);
   drawFxGlow(ctx);
   if (flashes.length) {
     ctx.fillStyle = 'rgba(255,255,255,0.85)';
@@ -784,40 +472,67 @@ export function render(ctx, time, ui) {
   drawFxScreen(ctx, w, h);
 }
 
-// Scenery that does not move (apart from a gentle sway) can be stamped from a picture made once, which
-// is much cheaper than drawing its shapes again every frame. Four pictures per kind cover the size variety.
-const STILL = SCENERY.map((d) => !!d && ['oak', 'pine', 'snowpine', 'palm', 'cactus', 'bush', 'hedge', 'topiary', 'flowers', 'rock', 'bench', 'picnic', 'statue', 'snowman', 'lamp',
-  'birch', 'cherry', 'maple', 'tulips', 'planter', 'bin', 'gazebo', 'mushroom', 'lantern', 'fence',
-  'sandstone', 'fern', 'tiki', 'lavarock', 'neon', 'tank'].includes(d.id));
-// lamps, lanterns, neon signs and glowing lava rocks get two pictures: by day, and lit at night
-const LIT = SCENERY.map((d) => !!d && ['lamp', 'lantern', 'neon', 'lavarock'].includes(d.id));
-// The pictures are made at the screen's own scale (stampScale, set once the zoom has settled), so
-// stamping is a plain copy rather than shrinking a big picture every time.
+// Scenery is copied from pictures made once (paintScenery), at the screen's own scale once the zoom has settled, so a
+// copy is a plain one, pixel for pixel. Four pictures per kind cover the variety; what moves is drawn live on top.
+// what throws light on the ground: how far, the colour, how high the bulb is, how far it shines itself
+const GLOW = [];
+for (const [id, v] of [['lamp', [92, WARM, 41, 20]], ['lantern', [84, FIRE, 30, 16]], ['neon', [80, PINK, 26, 18]], ['torch', [78, FIRE, 27, 18]], ['lavarock', [52, FIRE, 6, 10]]]) GLOW[SCN[id]] = v;
+// where butterflies come by, and fireflies at night
+const BLOOM = SCENERY.map((d) => !!d && ['flowers', 'tulips', 'planter', 'bush', 'cherry'].includes(d.id));
+// these have a second picture for the night, with their lights on
+const LIT = SCENERY.map((d) => !!d && ['lamp', 'lantern', 'neon', 'lavarock', 'clock', 'gazebo', 'windmill'].includes(d.id));
+const SWAY = SCENERY.map((d) => !!d && ['oak', 'birch', 'pine', 'snowpine', 'cherry', 'maple', 'palm', 'fern', 'bush'].includes(d.id));
 const stamps = new Map();
 let stampTheme = '';
-let stampScale = 1;
-// Still scenery comes in four looks per kind (size, colours, apples...): the same four whether it is
-// drawn from its picture or as shapes, so nothing changes when the zoom or the picture quality does.
-const stampHash = (hsh) => (Math.min(3, (hsh * 4) | 0) + 0.5) / 4;
-// (nb: which neighbours a fence joins up with; each combination is a picture of its own)
-function stampScenery(ctx, code, cx, cy, hsh, lit, nb) {
+let stampScale = 0;
+// (nb: which neighbours a fence joins up with, each combination is a picture of its own)
+function pictureOf(code, hsh, lit, nb) {
   const b = Math.min(3, (hsh * 4) | 0), key = ((code * 4 + b) * 2 + (lit && LIT[code] ? 1 : 0)) * 16 + (nb || 0);
   let c = stamps.get(key);
-  if (c === undefined || (c && c.s !== stampScale)) {
-    if (typeof document !== 'undefined') {
-      const cv = c ? c.cv : document.createElement('canvas'), s = stampScale;
-      cv.width = Math.ceil(72 * s); cv.height = Math.ceil(88 * s);
-      const g = cv.getContext('2d');
-      g.setTransform(s, 0, 0, s, 0, 0);
-      drawScenery(g, code, 36, 72, 0, (b + 0.5) / 4, nb);
-      c = { cv, s };
-    } else c = null;
+  // a picture of the wrong size will do for a moment: only so many are made in one frame
+  if (!c || (c.s !== stampScale && canMake())) {
+    const s = stampScale || 1, cv = c ? c.cv : document.createElement('canvas'), B = BOX['scn-' + SCENERY[code].id] || [PIC.x, PIC.y, PIC.w - PIC.x, PIC.h - PIC.y];
+    const dx = Math.ceil(B[0] * s) + 1, dy = Math.ceil(B[1] * s) + 1;
+    cv.width = dx + Math.ceil(B[2] * s) + 1; cv.height = dy + Math.ceil(B[3] * s) + 1;
+    const g = cv.getContext('2d');
+    g.setTransform(s, 0, 0, s, dx, dy);
+    make(() => paintScenery(g, code, 0, 0, (b + 0.5) / 4, nb, s));
+    c = { cv, s, dx, dy };
     stamps.set(key, c);
   }
-  if (!c) drawScenery(ctx, code, cx, cy, 0, stampHash(hsh), nb);
-  else if (c.s === px.a) blit(ctx, c.cv, cx - 36, cy - 72);
-  else ctx.drawImage(c.cv, cx - 36, cy - 72, 72, 88);
+  return c;
 }
+// lean: how far the wind bends it
+function stampScenery(ctx, code, cx, cy, hsh, lit, nb, lean) {
+  const c = pictureOf(code, hsh, lit, nb);
+  if (lean) { ctx.save(); ctx.transform(1, 0, -lean, 1, cx, cy); ctx.drawImage(c.cv, -c.dx / c.s, -c.dy / c.s, c.cv.width / c.s, c.cv.height / c.s); ctx.restore(); }
+  else if (c.s === px.a) {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(c.cv, Math.round(cx * px.a + px.e) - c.dx, Math.round(cy * px.a + px.f) - c.dy);
+    ctx.setTransform(px.a, 0, 0, px.a, px.e, px.f);
+  } else ctx.drawImage(c.cv, cx - c.dx / c.s, cy - c.dy / c.s, c.cv.width / c.s, c.cv.height / c.s);
+}
+
+// What the shadows on the ground are made from: scenery's own outline in one colour, and solids for the rides.
+const outlines = new Map();
+setShapes({
+  scenery(code, hsh, col) {
+    const b = Math.min(3, (hsh * 4) | 0), key = code * 4 + b + col;
+    let c = outlines.get(key);
+    if (!c) {
+      const cv = document.createElement('canvas'); cv.width = PIC.w; cv.height = PIC.h;
+      const g = cv.getContext('2d');
+      paintScenery(g, code, PIC.x, PIC.y, (b + 0.5) / 4, undefined, 1, true);
+      moveScenery(g, code, PIC.x, PIC.y, 0, hsh);
+      g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = col; g.fillRect(0, 0, PIC.w, PIC.h);
+      outlines.set(key, (c = { cv, s: 1, x: PIC.x, y: PIC.y }));
+    }
+    return c;
+  },
+  ride: solidsOf,
+  // trees and rocks on the islands round the park
+  draw(g, code, x, y, hsh) { if (code === undefined) return; const c = pictureOf(code, hsh); g.drawImage(c.cv, x - c.dx / c.s, y - c.dy / c.s, c.cv.width / c.s, c.cv.height / c.s); },
+});
 
 // Soft shadows of clouds drifting over the park.
 let cloudSprite = null;
@@ -841,177 +556,6 @@ function cloudShadows(ctx, time) {
   ctx.globalAlpha = 1;
 }
 
-// Tiles are filled one by one, and where two meet the edge smoothing of both lets a hairline of what is
-// behind shine through. In the kept picture of the ground each face is also traced in its own colour,
-// one device pixel wide (seam), which closes those lines.
-let seam = 0;
-function seal(ctx, col) {
-  ctx.fillStyle = col; ctx.fill();
-  if (seam) { ctx.strokeStyle = col; ctx.lineWidth = seam; ctx.lineJoin = 'round'; ctx.stroke(); }
-}
-const lows = new Map();
-/** A cliff colour a shade darker, for the lower half of a tall cliff. */
-function low(col) { let c = lows.get(col); if (!c) lows.set(col, (c = mix(col, '#3c1e14', 0.09))); return c; }
-// Surf along the sea at the edge of the map. In the kept picture it is drawn after all the tiles, so the
-// next tile's traced edge does not nick it.
-let surf = null;
-function foam(ctx, TH, x0, y0, x1, y1) {
-  if (seam) { surf.push(x0, y0, x1, y1); return; }
-  ctx.strokeStyle = TH.foam; ctx.lineWidth = 2.2; ctx.lineCap = 'butt';
-  ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
-}
-// Rooftop City: the walls of the houses get two windows per tile and level (left face: k = 1, right: k = -1).
-function windows(ctx, x0, y0, k, dh) {
-  ctx.beginPath();
-  for (let z = 0; z + ZH <= dh + 0.5; z += ZH) {
-    for (const f of [0.18, 0.6]) {
-      const x = x0 + f * HW, y = y0 + f * HH * k + z + ZH * 0.28, w = HW * 0.24, h = ZH * 0.46;
-      ctx.moveTo(x, y); ctx.lineTo(x + w, y + w * (HH / HW) * k); ctx.lineTo(x + w, y + w * (HH / HW) * k + h); ctx.lineTo(x, y + h); ctx.closePath();
-    }
-  }
-  ctx.fillStyle = 'rgba(60,80,120,0.55)'; ctx.fill();
-}
-function drawTile(ctx, TH, x, y, i, he, sx, sy, time, detail) {
-  const water = S.water[i], path = S.path[i];
-  // side faces
-  const edgeL = y + 1 >= N, edgeR = x + 1 >= N;
-  const hl = edgeL ? SEA : heff(i + N), hr = edgeR ? SEA : heff(i + 1);
-  if (he > hl) {
-    const dh = (he - hl) * ZH;
-    ctx.beginPath();
-    ctx.moveTo(sx - HW, sy + HH); ctx.lineTo(sx, sy + HH * 2); ctx.lineTo(sx, sy + HH * 2 + dh); ctx.lineTo(sx - HW, sy + HH + dh);
-    ctx.closePath();
-    seal(ctx, TH.sideL);
-    if (dh > 20 && detail) {
-      // the lower half of a tall cliff a shade darker
-      ctx.beginPath(); ctx.moveTo(sx - HW, sy + HH + dh * 0.5); ctx.lineTo(sx, sy + HH * 2 + dh * 0.5); ctx.lineTo(sx, sy + HH * 2 + dh); ctx.lineTo(sx - HW, sy + HH + dh); ctx.closePath();
-      seal(ctx, low(TH.sideL));
-    }
-    if (TH.windows && detail && !edgeL && dh >= ZH) windows(ctx, sx - HW, sy + HH, 1, dh);
-    if (path && !edgeL && S.path[i + N] && he - hl <= 1.1) stairs(ctx, sx - HW, sy + HH, sx, sy + HH * 2, dh, TH.stairL);
-    else if (!water && detail) { ctx.beginPath(); ctx.moveTo(sx - HW, sy + HH); ctx.lineTo(sx, sy + HH * 2); ctx.lineTo(sx, sy + HH * 2 + 2.5); ctx.lineTo(sx - HW, sy + HH + 2.5); ctx.closePath(); seal(ctx, TH.lip); }
-    if (edgeL && TH.sea) foam(ctx, TH, sx - HW, sy + HH + dh, sx, sy + HH * 2 + dh);
-  }
-  if (he > hr) {
-    const dh = (he - hr) * ZH;
-    ctx.beginPath();
-    ctx.moveTo(sx, sy + HH * 2); ctx.lineTo(sx + HW, sy + HH); ctx.lineTo(sx + HW, sy + HH + dh); ctx.lineTo(sx, sy + HH * 2 + dh);
-    ctx.closePath();
-    seal(ctx, TH.sideR);
-    if (dh > 20 && detail) {
-      ctx.beginPath(); ctx.moveTo(sx, sy + HH * 2 + dh * 0.5); ctx.lineTo(sx + HW, sy + HH + dh * 0.5); ctx.lineTo(sx + HW, sy + HH + dh); ctx.lineTo(sx, sy + HH * 2 + dh); ctx.closePath();
-      seal(ctx, low(TH.sideR));
-    }
-    if (TH.windows && detail && !edgeR && dh >= ZH) windows(ctx, sx, sy + HH * 2, -1, dh);
-    if (path && !edgeR && S.path[i + 1] && he - hr <= 1.1) stairs(ctx, sx, sy + HH * 2, sx + HW, sy + HH, dh, TH.stairR);
-    else if (!water && detail) { ctx.beginPath(); ctx.moveTo(sx, sy + HH * 2); ctx.lineTo(sx + HW, sy + HH); ctx.lineTo(sx + HW, sy + HH + 2.5); ctx.lineTo(sx, sy + HH * 2 + 2.5); ctx.closePath(); seal(ctx, TH.lipR); }
-    if (edgeR && TH.sea) foam(ctx, TH, sx, sy + HH * 2 + dh, sx + HW, sy + HH + dh);
-  }
-  // top
-  ctx.beginPath();
-  ctx.moveTo(sx, sy); ctx.lineTo(sx + HW, sy + HH); ctx.lineTo(sx, sy + HH * 2); ctx.lineTo(sx - HW, sy + HH);
-  ctx.closePath();
-  const wB = y > 0 && S.water[i - N], wA = x > 0 && S.water[i - 1], wC = !edgeR && S.water[i + 1], wD = !edgeL && S.water[i + N];
-  if (water) {
-    seal(ctx, wA && wB && wC && wD ? TH.deep : TH.water);
-    // foam where the water meets the bank behind it
-    if ((!wA || !wB) && detail) {
-      ctx.strokeStyle = TH.foam; ctx.lineWidth = 2; ctx.lineCap = 'round';
-      const o = 1.5 + (time < 0 ? 0 : Math.sin(time * 1.6 + x + y) * 0.9);
-      ctx.beginPath();
-      if (!wB) { ctx.moveTo(sx + 2, sy + 2 + o); ctx.lineTo(sx + HW - 4, sy + HH - 1 + o); }
-      if (!wA) { ctx.moveTo(sx - 2, sy + 2 + o); ctx.lineTo(sx - HW + 4, sy + HH - 1 + o); }
-      ctx.stroke();
-    }
-    if (path) bridge(ctx, TH, x, y, i, sx, isoY(x, y, S.h[i] + 1), path === 2);
-    else if (detail && time >= 0) ripple(ctx, x, y, sx, sy, time);
-    return;
-  }
-  const hs = hash(x, y);
-  if (path) {
-    seal(ctx, path === 2 ? ((x + y) & 1 ? QUEUE[0] : QUEUE[1]) : (x + y) & 1 ? TH.path : TH.pathB);
-    if (detail) {
-      // paving joints
-      ctx.strokeStyle = 'rgba(90,60,30,0.1)'; ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(sx - HW / 2, sy + HH / 2); ctx.lineTo(sx + HW / 2, sy + HH * 1.5);
-      ctx.moveTo(sx + HW / 2, sy + HH / 2); ctx.lineTo(sx - HW / 2, sy + HH * 1.5);
-      ctx.stroke();
-    }
-    if (path === 2) {
-      // a rope down the middle shows this is a queue line
-      ctx.strokeStyle = QUEUE[2]; ctx.lineWidth = 1.4; ctx.setLineDash([3, 4]);
-      ctx.beginPath(); ctx.moveTo(sx - HW / 2, sy + HH / 2); ctx.lineTo(sx + HW / 2, sy + HH * 1.5); ctx.moveTo(sx + HW / 2, sy + HH / 2); ctx.lineTo(sx - HW / 2, sy + HH * 1.5); ctx.stroke();
-      ctx.setLineDash([]);
-    }
-    ctx.strokeStyle = path === 2 ? QUEUE[2] : TH.pathEdge; ctx.lineWidth = path === 2 ? 2.4 : 1.8; ctx.lineCap = 'round';
-    ctx.beginPath();
-    const P = (xx, yy) => S.path[idx(xx, yy)] || S.occ[idx(xx, yy)];
-    if (!(y > 0 && P(x, y - 1))) { ctx.moveTo(sx + 1, sy + 1); ctx.lineTo(sx + HW - 1, sy + HH); }
-    if (!(x > 0 && P(x - 1, y))) { ctx.moveTo(sx - 1, sy + 1); ctx.lineTo(sx - HW + 1, sy + HH); }
-    if (!(x + 1 < N && P(x + 1, y))) { ctx.moveTo(sx + HW - 1, sy + HH); ctx.lineTo(sx, sy + HH * 2 - 1); }
-    if (!(y + 1 < N ? P(x, y + 1) : (x === S.ent.x))) { ctx.moveTo(sx - HW + 1, sy + HH); ctx.lineTo(sx, sy + HH * 2 - 1); }
-    ctx.stroke();
-  } else if (wA || wB || wC || wD) {
-    seal(ctx, (x + y) & 1 ? TH.shore : TH.shoreB);
-  } else {
-    const lift = Math.max(0, Math.min(6, S.h[i]));
-    seal(ctx, TH.pal[lift][((x + y) & 1) + (hs > 0.72 ? 2 : 0)]);
-    if (detail && !S.scn[i] && !S.occ[i] && hs < 0.2) {
-      const dx = (hash(y, x) - 0.5) * 30, dy = HH + (hash(x + 5, y + 3) - 0.5) * 12;
-      if (hs < 0.13) {
-        // a tuft of grass, a ripple in the sand or a drift of snow
-        ctx.strokeStyle = TH.tuft; ctx.lineWidth = 1.4; ctx.lineCap = 'round';
-        ctx.beginPath();
-        if (TH.ripple) { ctx.moveTo(sx + dx - 7, sy + dy); ctx.quadraticCurveTo(sx + dx, sy + dy - 3, sx + dx + 7, sy + dy); }
-        else { ctx.moveTo(sx + dx - 3, sy + dy); ctx.lineTo(sx + dx - 4, sy + dy - 4); ctx.moveTo(sx + dx, sy + dy); ctx.lineTo(sx + dx, sy + dy - 5); ctx.moveTo(sx + dx + 3, sy + dy); ctx.lineTo(sx + dx + 4.5, sy + dy - 4); }
-        ctx.stroke();
-      } else {
-        ctx.fillStyle = TH.dots[(hs * 300) % 3 | 0];
-        ctx.beginPath(); ctx.arc(sx + dx, sy + dy, 1.5, 0, 6.3); ctx.arc(sx + dx + 5, sy + dy + 2.5, 1.3, 0, 6.3); ctx.arc(sx + dx - 4, sy + dy + 3, 1.2, 0, 6.3); ctx.fill();
-      }
-    }
-  }
-  // a soft shadow at the foot of higher ground behind this tile
-  const tA = x > 0 && S.h[i - 1] > S.h[i] && !S.water[i - 1], tB = y > 0 && S.h[i - N] > S.h[i] && !S.water[i - N];
-  if ((tA || tB) && detail) {
-    ctx.fillStyle = 'rgba(20,40,30,0.12)';
-    if (tA) { ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx - HW, sy + HH); ctx.lineTo(sx - HW + 8, sy + HH + 4); ctx.lineTo(sx + 8, sy + 4); ctx.fill(); }
-    if (tB) { ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + HW, sy + HH); ctx.lineTo(sx + HW - 8, sy + HH + 4); ctx.lineTo(sx - 8, sy + 4); ctx.fill(); }
-  }
-}
-
-const QUEUE = ['#c4dbf1', '#b8d1ea', '#4f8fcf']; // queue line: two paving shades and the rope colour
-// A wooden bridge deck one level above the water, with railings on the open sides and posts into the water.
-function bridge(ctx, TH, x, y, i, sx, sy, queue) {
-  const P = (xx, yy) => inB(xx, yy) && S.path[idx(xx, yy)];
-  ctx.strokeStyle = '#7a5a3a'; ctx.lineWidth = 3; ctx.lineCap = 'round';
-  ctx.beginPath();
-  for (const [px, py] of [[sx - HW + 6, sy + HH], [sx + HW - 6, sy + HH], [sx, sy + HH * 2 - 3]]) { ctx.moveTo(px, py); ctx.lineTo(px, py + 15); }
-  ctx.stroke();
-  ctx.fillStyle = '#8a6540';
-  ctx.beginPath(); ctx.moveTo(sx - HW, sy + HH); ctx.lineTo(sx, sy + HH * 2); ctx.lineTo(sx, sy + HH * 2 + 4); ctx.lineTo(sx - HW, sy + HH + 4); ctx.fill();
-  ctx.fillStyle = '#74532f';
-  ctx.beginPath(); ctx.moveTo(sx + HW, sy + HH); ctx.lineTo(sx, sy + HH * 2); ctx.lineTo(sx, sy + HH * 2 + 4); ctx.lineTo(sx + HW, sy + HH + 4); ctx.fill();
-  ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + HW, sy + HH); ctx.lineTo(sx, sy + HH * 2); ctx.lineTo(sx - HW, sy + HH); ctx.closePath();
-  ctx.fillStyle = queue ? QUEUE[(x + y) & 1] : (x + y) & 1 ? '#d9b383' : '#d0a877'; ctx.fill();
-  if (fine) {
-    ctx.strokeStyle = 'rgba(90,60,30,0.22)'; ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (let k = 1; k < 4; k++) { ctx.moveTo(sx - HW + k * 16, sy + HH - k * 8 + 16 * 0 + 0); ctx.lineTo(sx - HW + k * 16 + HW, sy + HH - k * 8 + HH); }
-    ctx.stroke();
-  }
-  // railings where the bridge does not carry on
-  ctx.strokeStyle = queue ? QUEUE[2] : '#f4f1ea'; ctx.lineWidth = 2;
-  ctx.beginPath();
-  const rail = (ax, ay, bx, by) => { ctx.moveTo(ax, ay - 9); ctx.lineTo(bx, by - 9); ctx.moveTo(ax, ay); ctx.lineTo(ax, ay - 9); ctx.moveTo(bx, by); ctx.lineTo(bx, by - 9); };
-  if (!P(x, y - 1)) rail(sx + 2, sy + 1, sx + HW - 2, sy + HH);
-  if (!P(x - 1, y)) rail(sx - 2, sy + 1, sx - HW + 2, sy + HH);
-  if (!P(x + 1, y)) rail(sx + HW - 2, sy + HH, sx + 2, sy + HH * 2 - 1);
-  if (!P(x, y + 1)) rail(sx - HW + 2, sy + HH, sx - 2, sy + HH * 2 - 1);
-  ctx.stroke();
-}
-
 // A glint that comes and goes on a water tile.
 function ripple(ctx, x, y, sx, sy, time) {
   const ph = (time * 0.6 + hash(x, y) * 6) % 3;
@@ -1019,137 +563,6 @@ function ripple(ctx, x, y, sx, sy, time) {
   ctx.strokeStyle = `rgba(255,255,255,${0.55 * Math.sin((ph / 1.6) * Math.PI)})`; ctx.lineWidth = 1.4; ctx.lineCap = 'round';
   const ox = (hash(y, x) - 0.5) * 24, oy = HH + (hash(x + 9, y) - 0.5) * 10;
   ctx.beginPath(); ctx.moveTo(sx + ox - 6, sy + oy); ctx.lineTo(sx + ox + 6, sy + oy); ctx.stroke();
-}
-
-// ---------- pictures kept between frames ----------
-let gE = 0, gF = 0;
-let ground = null, groundKey = '', gcx = 0, gcy = 0, lastZoom = 0, steady = 0, frameNo = 0, occlTv = -1, occlPv = -1;
-// the next ground picture, drawn a few rows per frame ahead of a moving camera (see render)
-let nextGround = null, spareGround = null;
-const occl = new Uint8Array(N * N);
-// The backdrop and every ground tile on screen, drawn once (time < 0 means: nothing that moves).
-// startGround sets a picture up around the world point (cx, cy) and stepGround draws n more diagonal
-// rows of tiles into it, back to front; drawGround does it all at once for the picture on screen.
-function startGround(cv, TH, w, h, z, dpr, detail, cx, cy, key) {
-  const cw = Math.round(w * dpr), ch = Math.round(h * dpr);
-  if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
-  const g = cv.getContext('2d');
-  g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  drawBackdrop(g, TH, w, h, z, cx, cy);
-  return {
-    cv, g, TH, z, A: dpr * z, detail, cx, cy, key, d: 0, done: false, surf: [],
-    E: Math.round(dpr * w / 2 - cx * dpr * z), F: Math.round(dpr * h / 2 - cy * dpr * z),
-    wx0: cx - w / 2 / z - 80, wx1: cx + w / 2 / z + 80, wy0: cy - h / 2 / z - 90, wy1: cy + h / 2 / z + 150,
-  };
-}
-function stepGround(j, n) {
-  j.g.setTransform(j.A, 0, 0, j.A, j.E, j.F);
-  seam = 1 / j.A; surf = j.surf;
-  const end = Math.min(2 * N - 1, j.d + n);
-  for (; j.d < end; j.d++) {
-    const d = j.d;
-    for (let x = Math.max(0, d - N + 1); x <= Math.min(N - 1, d); x++) {
-      const y = d - x, i = idx(x, y), he = heff(i), sx = isoX(x, y), sy = isoY(x, y, he);
-      if (sx < j.wx0 || sx > j.wx1 || sy > j.wy1 || (sy < j.wy0 && sy < j.wy0 - cliffDrop(x, y, i, he))) continue;
-      drawTile(j.g, j.TH, x, y, i, he, sx, sy, -1, j.detail);
-    }
-  }
-  seam = 0; surf = null;
-  j.done = j.d >= 2 * N - 1;
-  if (j.done && j.surf.length) {
-    // the surf, all in one line with flat ends where the tiles meet
-    j.g.strokeStyle = j.TH.foam; j.g.lineWidth = 2.2; j.g.lineCap = 'butt';
-    j.g.beginPath();
-    const q = j.surf;
-    for (let k = 0; k < q.length; k += 4) { j.g.moveTo(q[k], q[k + 1]); j.g.lineTo(q[k + 2], q[k + 3]); }
-    j.g.stroke();
-    q.length = 0;
-  }
-  return j.done;
-}
-// Canvas drawing is only recorded at first and painted when the picture is next used. Copying it into
-// a one-pixel canvas makes the browser paint what has been drawn so far now, a slice per frame,
-// instead of all at once in the frame the picture first goes on screen.
-let settleCv = null;
-function settle(cv) {
-  if (!settleCv) { settleCv = document.createElement('canvas'); settleCv.width = settleCv.height = 1; }
-  settleCv.getContext('2d').drawImage(cv, 0, 0, 1, 1);
-}
-function useGround(j) {
-  if (ground && ground !== j.cv) spareGround = ground;
-  ground = j.cv; gE = j.E; gF = j.F; gcx = j.cx; gcy = j.cy; groundKey = j.key;
-}
-function drawGround(TH, w, h, z, dpr, detail, key) {
-  const cv = ground || document.createElement('canvas');
-  const j = startGround(cv, TH, w, h, z, dpr, detail, cam.x, cam.y, key);
-  stepGround(j, 2 * N);
-  useGround(j);
-}
-/** How far a tile's cliff faces reach down below its top, in world pixels: as far as the ground in front of it is lower. */
-function cliffDrop(x, y, i, he) {
-  return Math.max(0, he - Math.min(y + 1 < N ? heff(i + N) : SEA, x + 1 < N ? heff(i + 1) : SEA)) * ZH + 2 * HH;
-}
-// A tile has to be drawn again on top of the ground picture only if it stands higher than ground just
-// behind it, because then it can hide the feet of something standing there.
-function markOccluders() {
-  occlTv = S.tv; occlPv = S.pv;
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    // a bridge's deck stands a level above the water: it hides the foot of what stands just behind it
-    const i = idx(x, y), h = walkH(i);
-    let hit = 0;
-    for (let dy = 0; dy <= 4 && !hit; dy++) for (let dx = 0; dx <= 4; dx++) {
-      if ((!dx && !dy) || x - dx < 0 || y - dy < 0) continue;
-      if (S.h[idx(x - dx, y - dy)] < h - Math.max(dx, dy) + 1) { hit = 1; break; }
-    }
-    occl[i] = hit;
-  }
-}
-function stairs(ctx, x0, y0, x1, y1, dh, col) {
-  ctx.beginPath();
-  const mx0 = x0 + (x1 - x0) * 0.2, my0 = y0 + (y1 - y0) * 0.2, mx1 = x0 + (x1 - x0) * 0.8, my1 = y0 + (y1 - y0) * 0.8;
-  ctx.moveTo(mx0, my0); ctx.lineTo(mx1, my1); ctx.lineTo(mx1, my1 + dh); ctx.lineTo(mx0, my0 + dh); ctx.closePath();
-  ctx.fillStyle = col; ctx.fill();
-  ctx.strokeStyle = 'rgba(90,60,20,0.35)'; ctx.lineWidth = 1;
-  ctx.beginPath();
-  for (let k = 1; k < 3; k++) { ctx.moveTo(mx0, my0 + (dh * k) / 3); ctx.lineTo(mx1, my1 + (dh * k) / 3); }
-  ctx.stroke();
-}
-
-function drawEntrance(ctx, x, y, he, time) {
-  // an arch across the entrance path, at the front edge of the map
-  const lx = isoX(x, y + 1), ly = isoY(x, y + 1, he), rx = isoX(x + 1, y + 1), ry = isoY(x + 1, y + 1, he);
-  const H = 48;
-  for (const [px, py, k] of [[lx, ly, 0], [rx, ry, 1]]) {
-    ctx.fillStyle = 'rgba(0,0,0,0.16)';
-    ctx.beginPath(); ctx.ellipse(px, py + 1, 8, 4, 0, 0, 6.3); ctx.fill();
-    ctx.fillStyle = '#ef476f';
-    ctx.beginPath(); ctx.roundRect(px - 5, py - H, 10, H + 2, 2.5); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.88)';
-    for (let j = 0; j < 4; j++) ctx.fillRect(px - 5, py - H + 6 + j * 11, 10, 4.5);
-    ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.fillRect(px + 2, py - H, 3, H + 2);
-    ctx.fillStyle = '#ffd23f';
-    ctx.beginPath(); ctx.arc(px, py - H - 3, 5.5, 0, 6.3); ctx.fill();
-    // a pennant on each post
-    const wv = Math.sin(time * 4 + k * 2) * 2;
-    ctx.strokeStyle = '#5b4636'; ctx.lineWidth = 1.2;
-    ctx.beginPath(); ctx.moveTo(px, py - H - 7); ctx.lineTo(px, py - H - 22); ctx.stroke();
-    ctx.fillStyle = k ? '#06d6a0' : '#3b8ed0';
-    ctx.beginPath(); ctx.moveTo(px, py - H - 22); ctx.lineTo(px + 12, py - H - 18 + wv); ctx.lineTo(px, py - H - 14); ctx.fill();
-  }
-  ctx.fillStyle = '#3b8ed0';
-  ctx.beginPath();
-  ctx.moveTo(lx - 2, ly - H + 2); ctx.lineTo(rx + 2, ry - H + 2); ctx.lineTo(rx + 2, ry - H + 18); ctx.lineTo(lx - 2, ly - H + 18);
-  ctx.closePath(); ctx.fill();
-  ctx.strokeStyle = 'rgba(30,20,50,0.35)'; ctx.lineWidth = 1; ctx.stroke();
-  ctx.fillStyle = 'rgba(255,255,255,0.22)';
-  ctx.beginPath(); ctx.moveTo(lx - 2, ly - H + 2); ctx.lineTo(rx + 2, ry - H + 2); ctx.lineTo(rx + 2, ry - H + 6); ctx.lineTo(lx - 2, ly - H + 6); ctx.fill();
-  ctx.save();
-  ctx.translate((lx + rx) / 2, (ly + ry) / 2 - H + 10.5);
-  ctx.transform(1, (ry - ly) / (rx - lx), 0, 1, 0, 0);
-  ctx.fillStyle = '#fff'; ctx.font = `900 8.5px ${FONT}`;
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText('COASTR', 0, 0.5, rx - lx - 3); // narrowed a little if needed to stay on the banner
-  ctx.restore();
 }
 
 // ---------- overlays ----------
@@ -1407,7 +820,7 @@ export function mapThumb(ctx, m, w, h) {
       const y = d - x, i = idx(x, y), z = m.h[i];
       const px = w / 2 + (x - y) * sx, py = 8 + (x + y) * sy - (z - 2) * 1.6;
       const ob = m.obj ? m.obj[i] : 0;
-      ctx.fillStyle = ob ? THUMB_OBJ[ob] : m.water[i] ? TH.water : m.path[i] ? TH.path : m.scn[i] ? shade(TH.pal[Math.min(6, z)][0], -0.28) : TH.pal[Math.min(6, z)][(x + y) & 1];
+      ctx.fillStyle = ob ? THUMB_OBJ[ob] : m.water[i] ? TH.water : m.path[i] ? TH.path : m.scn[i] ? shade(TH.pal[Math.min(6, z)][0], -0.28) : TH.pal[Math.max(0, Math.min(6, z))][(x + y) & 1];
       ctx.fillRect(px - sx, py, sx * 2 + 0.6, sy * 2 + 0.6 + (z > 2 ? (z - 2) * 1.6 : 0));
     }
   }

@@ -23,8 +23,10 @@ python3 -m http.server 8000 --directory game
 - In the browser, `window.__coastr` exposes `S` (state), `ui`, `cam`, `look`, `net`, `room`, `hooks`, `startGame(mode, fresh, scenario)`
   and `at(x, y)` (screen position of a tile, as `[x, y]`). Handy for driving the game from Playwright.
   `mode` is `'career'` or `'sandbox'`; `scenario` is an id from `SCENARIOS` in `data.js`.
-- To look at a single sprite, import `sprites.js` in the page and draw it on a canvas of your own.
-- Syntax check: `for f in game/js/*.js; do node --check $f; done`.
+- To look at a single ride, stall or plant, import `rides.js`, `stalls.js` or `scenery.js` in the page, call `setOrigin`
+  (`draw.js`) and draw it on a canvas of your own; there it is painted afresh instead of copied from a kept picture.
+- Syntax check: `for f in game/js/*.js; do node --input-type=module --check < $f || echo "BAD $f"; done`. (`node --check $f`
+  alone reads the files as scripts and misses mistakes such as a name declared twice.)
 
 ### Screen sizes that must keep working
 
@@ -153,13 +155,13 @@ Durable Object per room, at `wss://coastr-rooms.levisager.workers.dev` (`RELAY` 
   never goes below 0.72 there. Goal kinds added in 4.0: `lit`, `happy` (with `g` guests), `drop`, `wet`, `income`,
   `kinds`; each needs a case in `goalProgress` (`sim.js`), `goalText` (`ui.js`) and a tip `gh_<kind>` in `i18n.js`.
 - Maps can raise land everywhere first (`base` in `MAPS`, used by the canyon and the city blocks) and change the
-  trees after they are placed (`extra`). Theme flags in `THEMES` (`render.js`): `ripple` (ripples instead of grass
-  tufts), `windows` (house windows on cliff faces, Rooftop City), `peak` (high ground turns to that colour).
+  trees after they are placed (`extra`). The look of each map is its entry in `THEMES` (`land.js`):
+  textures and tones of ground, cliffs, shore and paving, the colours of lakes and sea, what lies on open ground.
 - A scenario (`SCENARIOS` in `data.js`) is a map, a theme, starting money and a goal list; `stars`
   says how many finished goals give one, two and three stars. `meadows` is the original career:
   keep its goals and their order, because saved parks store only the index of the current goal.
-- Maps are generated in `genTerrain` (`world.js`) from the `MAPS` table. Themes (colours of land,
-  water, cliffs and the backdrop) are the `THEMES` table in `render.js`.
+- Maps are generated in `genTerrain` (`world.js`) from the `MAPS` table. Themes are the
+  `THEMES` table in `land.js`.
 - Stars live in `localStorage` under `coastr.progress`, apart from the saved parks, so starting a
   park again or deleting one does not lose them. `starsOf` also looks at every saved career park.
 
@@ -305,6 +307,17 @@ Durable Object per room, at `wss://coastr-rooms.levisager.workers.dev` (`RELAY` 
 - In a shared park the top bar shows a pill with a dot per player (`#st-room`, opens the room
   panel); on phone layouts it takes the date's place in the first row. Other players' markers are
   drawn in `drawOverlays`.
+- The look is a fairground: wooden boards, striped awnings, cream enamel signs with a gold rim, dark blue and purple
+  panels (`style.css`, colours at the top). The owner dislikes plain, generic interfaces, so new screens should pick this
+  up. Tool buttons and the cards for paths and land have drawn pictures (`toolart.js`), rides, stalls, coasters and scenery
+  show themselves (`sprites.js`, `coasterThumb`), and maps are posters (`game/posters`, made by `tools/pictures.mjs posters`:
+  run it again when a map or its look changes).
+
+**How building feels** (`feel.js`)
+- `rumble(name)` is a light vibration; `sfx` in `ui.js` gives one with every sound of the player's own doing (switch
+  "Vibration", `settings.buzz`, only shown where the device can). `bump` dips the picture for a moment when something heavy
+  lands, `sprout` / `grow` let new plants spring up in a wave, and `o.pop` lets a new ride or stall drop the last bit
+  into place (`FALL`). None of it touches the park, and with "reduce motion" set nothing bumps or springs (`calm()`).
 
 **Text**
 - Every string is in `i18n.js`, in English and German. Add both when adding text.
@@ -312,8 +325,20 @@ Durable Object per room, at `wss://coastr-rooms.levisager.workers.dev` (`RELAY` 
 - Format money and numbers with `money()` and `num()`.
 
 **Art and sound**
-- Everything is drawn in code (`sprites.js`, `render.js`); there are no image assets except the
-  cover and screenshots.
+- Everything is drawn in code. The only pictures in files are the map posters of the menu (`game/posters`), the cover, the
+  banner and the screenshots, and those are taken from the game itself (`tools/pictures.mjs`).
+- Which file draws what: `draw.js` the pencils (boxes, towers, roofs, bulbs, light on round things) and the kept pictures
+  (`still`); `kit.js` floors, boards, bricks, windows and small things on a plot; `rides.js`, `stalls.js`, `station.js`,
+  `track.js`, `gate.js`, `scenery.js`, `people.js` and `crowd.js` what their names say; `land.js` with the textures of
+  `paint.js` the ground; `cast.js` the sun's shadows of rides and stalls; `light.js` the evening; `life.js` boats, birds,
+  butterflies and ducks; `fx.js` particles and fireworks.
+- A ride or stall is a still part and a moving part. The still part is painted once through `plot` / `still(ctx, key, l, t, r, b,
+  paint)` and copied from then on, so it may be as rich as you like, gradients included; the moving part is drawn live
+  every frame and must stay cheap. Everything `paint` uses has to be in `key`, or one ride shows another's picture.
+- `boxes.js` holds how far each kept picture reaches. It is written by a tool: after changing the art of rides, stalls,
+  stations, scenery or carried things, run
+  `PLAYWRIGHT_FROM=<folder with playwright> node tools/boxes.mjs http://127.0.0.1:8000/`, or new parts are cut off.
+- A new or changed ride also needs its solids in `cast.js` (its shadow) and a glow in `RIDE_GLOW` (`light.js`).
 - Music, background sounds and most effects are recordings in `game/audio` (made with ElevenLabs'
   music and sound-effect models, then cut and levelled with ffmpeg). `audio.js` loads them after the
   first tap; until one is in, or if loading fails, its old Web Audio tones stand in for it (the click,
@@ -327,48 +352,42 @@ Durable Object per room, at `wss://coastr-rooms.levisager.workers.dev` (`RELAY` 
   with the music after the cut crossfaded into the start, so they loop without a seam. Only the track
   that plays is unpacked; the change at dusk and dawn waits at least `MUSIC_HOLD` seconds. Ambience loops
   are crossfaded the same way. Keep audio files small (mono 64 kbit/s for effects, 96 kbit/s music).
-- Light comes from the upper left: tops lightest, left faces mid, right faces darkest. Night is one
-  dark multiply layer over the finished picture with glow sprites added on top; sprites only make
-  their bulbs and windows brighter (`setNight`). Things that must stay readable at night (build
-  previews, badges, map buttons) are drawn after that layer, in `drawOverlays`.
-- Sprites and tiles run every frame for everything on screen: no `shadowBlur`, no `filter`, no
-  per-frame canvas creation, and no gradients in scenery.
-- Speed (`render.js`, `main.js`): the backdrop and all ground tiles are drawn once into a picture
-  a quarter larger than the screen (`drawGround`) and copied each frame; it is redrawn when the
-  camera leaves it, the zoom settles, or `S.tv` / `S.pv` change. Only tiles marked in `occl` (higher
-  than ground just behind them; a bridge counts as its deck, `walkH`) are drawn again in order, so
-  they can still hide things. Anything in `drawTile` that moves must cope with `time < 0`, which
-  means "for the kept picture". In the kept picture each face is also traced in its own colour one
-  device pixel wide (`seal`) to close the hairlines between tiles, and the sea's surf is drawn after
-  all tiles. The backdrop is fixed to the world, so the kept picture and direct drawing match.
-  While the camera moves, the next picture is started early, centred further along, and drawn eight
-  rows of tiles per frame (`startGround` / `stepGround`, each slice made to paint at once by `settle`)
-  so it is ready before it is needed; a change to the park still redraws it in one go.
-  `look.ground = false` switches the picture off for comparing. `look.q` (0 to 3) lowers the
-  drawing resolution and drops small details; `tuneQuality` in `main.js` sets it from measured
+- Light comes from the upper left: tops lightest, left faces mid, right faces darkest; the sun's shadows on the ground fall to
+  the right (`SU`, `SV` in `land.js`). In the evening the finished picture is multiplied by a small light map (`light.js`):
+  the colour of the sky with a pool of light laid in for every lamp, stall, ride and train (`pool`, `halo`), so things near a
+  light keep their colours. Bulbs and windows themselves get brighter through `night` (`setNight`). Things that must stay
+  readable at night (build previews, badges, map buttons) are drawn after that, in `drawOverlays`.
+- What is drawn live runs every frame for everything on screen: no `shadowBlur`, no `filter`, no per-frame canvas creation.
+  `rich` (`draw.js`) is false on weak devices and far out: skip small details then.
+- The ground (`land.js`, `groundFrame`): backdrop, land, water, paths, cliffs and shadows are painted once into a picture
+  larger than the screen and copied each frame. A change to the park repaints only the tiles round it (`patch`), a new
+  track only the shadows (`reshade`). While the camera moves, the next picture is prepared ahead of it over a few frames: `job`
+  copies what the present picture already shows and `paintOn` paints only the strips that come into view, more of them per
+  frame the faster the camera is; `settle` makes the browser paint each slice at once. A moved picture must equal a freshly
+  painted one point for point. While the zoom changes the old picture is stretched (`plain` stands in beyond its
+  edges); only a long, slow zoom gets a new one meanwhile, and film mode never shows unfinished ground (`filming`). Only tiles in `covers` (higher than ground just behind them, with something behind that could
+  stick out) are drawn again in order every frame (`tilesAgain`). What moves on the water is drawn live (`ripple` in
+  `render.js`, `life.js`).
+- `look.q` (0 to 3) lowers the drawing resolution and drops small details; `tuneQuality` in `main.js` sets it from measured
   frame times unless `look.auto` is false (down when about one frame in four is late, up again only
-  after a long smooth spell, waiting longer after each try that failed). Set `look.auto = false` in tests that compare pictures.
+  after a long smooth spell, waiting longer after each try that failed). Set `look.auto = false` in tests that compare
+  pictures, and look at new art at every quality.
 - The world is placed on whole device pixels (`px` in `render.js`: device = world * `px.a` + `px.e`).
-  Ready-made pictures made at exactly that scale are copied pixel for pixel (`blit`); a copy that is
-  off by a fraction of a pixel or scaled is several times slower (measured: slower than drawing a
-  tree's shapes). Pictures made this way: still scenery (`stampScenery`, lamps lit and unlit), guests
-  (`guestPics`, per look and a few poses), and every part of every coaster track (`paintPart` in
-  `track.js`, a few per frame, within `PIC_BUDGET` pixels, freed when long off screen; their corner
-  sits on a whole device pixel so neighbouring pieces line up exactly). Still scenery has four looks
-  per kind (`stampHash`), also when drawn as shapes, so nothing changes at the switch. They are
-  made again when the zoom settles; while zooming the old ones are stretched. Close up (scale above 3)
-  everything is drawn as shapes. `look.pics = false` switches the track and guest pictures off.
+  Kept pictures made at exactly that scale are copied pixel for pixel; a copy that is off by a fraction of a pixel or
+  scaled is several times slower. Pictures kept this way: still parts of rides, stalls, stations, gate and bridges (`still` in
+  `draw.js`, at most `ROOM` pixels together), scenery (`stampScenery` in `render.js`, four looks per kind), people (strips of steps per
+  look and direction, `crowd.js`) and every part of every coaster track (`paintPart` in `track.js`, within `PIC_BUDGET`).
+  They are made again when the zoom settles; while zooming the old ones are stretched. All of them share a few
+  milliseconds per frame (`make` / `canMake` in `draw.js`), so making them never causes a hitch: what has no picture yet
+  uses an older one or is painted directly. `look.pics = false` switches the track's pictures off.
 - Track paths are `BPath` (a `Path2D` that records its bounds) so a part knows its picture's size.
   Anything that changes how a piece looks must clear `piece.geo` (colour changes already do).
 - A fence joins up with the fences on the tiles round it: the renderer passes `drawScenery` which
-  neighbours are fences (`nb`), and each combination gets a stamp of its own. New scenery that does
-  not move belongs in `STILL` in `render.js` (and in `LIT` if it has a lit look at night); scenery
-  that moves (`clock`, `windmill`, `fountain`, `flag`, `torch`) must stay out of it.
-- Rides and stalls are still drawn as shapes every frame because they move; they are now the
-  largest part of a frame.
+  neighbours are fences (`nb`), and each combination gets a stamp of its own. A kind of scenery has its still part in `STILL`
+  and, if something on it moves, a live part drawn on top (both in `scenery.js`).
 - Start-up: `index.html` preloads every module the game starts with (`modulepreload`), so a new module needs a
-  line there too. The menu shows first; the park behind it (`buildDemo(false)`, then `runDemo` in slices) and
-  the scenario thumbnails (`fillThumbs`) are made by the frame loop (`growDemo` in `main.js`), and the canvas
+  line there too. The menu shows first; the park behind it (`buildDemo(false)`, then `runDemo` in slices)
+  is made by the frame loop (`growDemo` in `main.js`), and the canvas
   keeps the class `wait` (invisible) until the park is ready. `buildDemo()` alone still does it all at once
   (Node). The demo coaster's way back to its station is written down in `demo.js` (`home`), as `autoFinish`
   finds it; if the meadow map or the piece geometry changes and it no longer closes, `autoFinish` takes over.
@@ -378,16 +397,14 @@ Durable Object per room, at `wss://coastr-rooms.levisager.workers.dev` (`RELAY` 
   touch, key or mouse movement, with nothing in the values it watches changing, no frame is drawn, and after a
   further second the loop sleeps and looks in four times a second (`wake()` restarts it). Never in a room. Anything
   new that changes the picture of a paused park without input must change one of those values or call `wake()`.
-- Tried and dropped: keeping each ride as its own picture refreshed every few frames. Uploading the
-  changed pictures cost more than drawing the rides.
-- `shots/*.png` were captured from the running game at 1280x720 (4.0: parks built with `buildPark` in `recpark.js`
-  on the canyon, night, city and volcano maps). `cover.gif` (the animated cover
-  Toki shows in its game lists, 4:3, under 1 MB), `cover.png` (its still version, 1200x900: Toki shows
-  covers at 4:3) and `banner.gif` (the 2:1 banner for Toki's home page; GIFs must stay under
-  2 MB) were captured from the menu's demo park, the banner at 20 fps (for 4.0 with time driven by
-  hand: a fake `requestAnimationFrame` and `performance.now` put in before the game loads, the camera held still,
-  the logo laid over the page, then `ffmpeg` `palettegen`/`paletteuse` with bayer dither and about 112 colours). Toki's `banner_url` points at
-  `https://coastr.playtoki.app/banner.gif`, so keep the file in `game/`.
+- Tried and dropped: keeping each whole ride as a picture refreshed every few frames (uploading the changed pictures cost more
+  than drawing the moving part), and putting the ground together from strips every frame.
+- `cover.gif` (the animated cover Toki shows in its game lists, 4:3, under 1 MB), `cover.png` (a still of it, 1200x900),
+  `banner.gif` (the 2:1 banner for Toki's home page) and `shots/*.jpg` (1280x720) come from `tools/pictures.mjs`: `film cover
+  <folder>` and `film banner <folder>` film a small park built by hand for them (`showPark`), `python3 tools/gif.py <folder>
+  <out.gif> <width> <colours> <still> 6 60 <frames>` makes the GIF (5.0: cover 540 160 24, 56 frames; banner 1000 128 30, 50
+  frames), and `shots <folder>` takes the screenshots. Toki takes pictures of at most 2 MB each. Toki's `banner_url` points
+  at `https://coastr.playtoki.app/banner.gif`, so keep the file in `game/`.
 
 **Scope**
 - Coastr is its own game. Keep names, art and content original rather than copying an existing

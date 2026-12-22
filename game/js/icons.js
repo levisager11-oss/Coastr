@@ -12,8 +12,6 @@ const ICONS = {
   flag: S('<path d="M5 21V4M5 4.500c4-2 6 2 10 0 1.500-.7 3-.8 4-.5v9c-1-.3-2.500-.2-4 .5-4 2-6-2-10 0"/>'),
   flask: S('<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.800 3h10.400a2 2 0 0 0 1.800-3l-5-9V3M7.500 15h9"/>'),
   gear: S('<circle cx="12" cy="12" r="3.200"/><path d="M12 2.500v3M12 18.500v3M2.500 12h3M18.500 12h3M5.300 5.300l2.100 2.100M16.600 16.600l2.100 2.100M5.300 18.700l2.100-2.100M16.600 7.400l2.100-2.100"/>'),
-  hand: S('<path d="M2.500 12s3.500-6.500 9.500-6.500 9.500 6.500 9.500 6.500-3.500 6.500-9.500 6.500S2.500 12 2.500 12z"/><circle cx="12" cy="12" r="3"/>', 'style="color:#3b8ed0"'),
-  bulldozer: `<svg viewBox="0 0 34 30" aria-hidden="true"><rect x="9" y="7" width="11" height="9" rx="2" fill="#ffd23f" stroke="#2b2d42" stroke-width="1.500"/><rect x="11" y="9" width="5" height="4" rx="1" fill="#bfe8ff"/><rect x="5" y="15" width="19" height="5" rx="1.500" fill="#f78c1f" stroke="#2b2d42" stroke-width="1.500"/><rect x="4" y="20" width="21" height="6" rx="3" fill="#2b2d42"/><circle cx="8" cy="23" r="1.600" fill="#9aa3b2"/><circle cx="14.500" cy="23" r="1.600" fill="#9aa3b2"/><circle cx="21" cy="23" r="1.600" fill="#9aa3b2"/><path d="M24 17h4M28 11c2 3 2 11 0 15" stroke="#2b2d42" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M28 11c2 3 2 11 0 15h2.500c1.500-4 1.500-11 0-15z" fill="#9aa3b2" stroke="#2b2d42" stroke-width="1.500" stroke-linejoin="round"/></svg>`,
   lock: F('<path d="M7 10V7.500a5 5 0 0 1 10 0V10h1a1.500 1.500 0 0 1 1.500 1.500v8A1.500 1.500 0 0 1 18 21H6a1.500 1.500 0 0 1-1.500-1.500v-8A1.500 1.500 0 0 1 6 10zm2.500 0h5V7.500a2.500 2.500 0 0 0-5 0z"/>'),
   close: S('<path d="M6 6l12 12M18 6L6 18"/>'),
   check: S('<path d="M4.500 12.500l5 5 10-11"/>'),

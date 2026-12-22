@@ -188,17 +188,6 @@ function genTerrain(sc) {
     }
   }
 }
-/** A small picture of a scenario's map for the menu: returns {h, water, scn} without touching the game. */
-export function previewMap(sc) {
-  const keep = { ...S };
-  for (const k of Object.keys(S)) delete S[k];
-  Object.assign(S, { h: new Uint8Array(N * N).fill(BASE_H), water: new Uint8Array(N * N), path: new Uint8Array(N * N), scn: new Uint8Array(N * N), ent: { x: N >> 1, y: N - 1 } });
-  genTerrain(sc);
-  const out = { h: S.h, water: S.water, scn: S.scn, path: S.path, theme: SCENARIOS[sc].theme };
-  for (const k of Object.keys(S)) delete S[k];
-  Object.assign(S, keep);
-  return out;
-}
 
 // ---------- money ----------
 export function canAfford(n) { return S.sandbox || S.cash >= n; }

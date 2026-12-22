@@ -19,12 +19,18 @@ import {
 } from './sim.js';
 import { syncCrew, wages, repairCost, repairNow } from './staff.js';
 import { cam, view, look, pickTile, pickThing, toWorld, isoX, isoY, coasterThumb, objCenter, miniMap, miniMapTile } from './render.js';
-import { drawRide, drawStall, thumbRide, thumbStall, thumbScenery, drawScenery } from './sprites.js';
+import { drawRide, drawStall, thumbRide, thumbStall } from './sprites.js';
+import { thumbScenery } from './scenery.js';
 import { t, money, num, lang } from './i18n.js';
-import { sfx, unlock, audio, setScene, hasSample } from './audio.js';
+import { sfx as sound, unlock, audio, setScene, hasSample } from './audio.js';
 import { icon } from './icons.js';
+import { toolPic, landPic } from './toolart.js';
 import { burst, floatText, confetti, fxHooks } from './fx.js';
+import { calm, hand, canBuzz, rumble, bump, sprout, FALL } from './feel.js';
 import { room, COLORS, MAX_PLAYERS, setCursor } from './net.js';
+
+/** The sounds of the player's own doings also buzz in the hand; the park's sounds (they come with a loudness) do not. */
+function sfx(name, vol) { sound(name, vol); if (vol === undefined) rumble(name); }
 
 export const ui = {
   tool: 'inspect', item: null, rot: 0, ghost: null, sel: null, editing: 0, follow: 0, followPos: null,
@@ -59,19 +65,20 @@ function fail(r) {
   sfx('error');
 }
 let modalResolve = null;
-export function dialog(html, buttons) {
+/** Ask something: resolves to the value of the button pressed. A button inside the text itself answers with its data-v. */
+export function dialog(html, buttons, cls = '') {
   return new Promise((resolve) => {
     if (modalResolve) modalResolve(null);
     modalResolve = resolve;
-    els.modal.innerHTML = `<div class="dialog" role="dialog">${html}<div class="btns">${buttons.map((b, i) =>
+    els.modal.innerHTML = `<div class="dialog ${cls}" role="dialog">${html}<div class="btns">${buttons.map((b, i) =>
       `<button class="btn ${b.cls || 'flat'}" data-i="${i}">${esc(b.label)}</button>`).join('')}</div></div>`;
     els.modal.hidden = false;
     els.modal.onclick = (e) => {
-      const b = e.target.closest('button[data-i]');
+      const b = e.target.closest('button[data-i], button[data-v]');
       if (!b && e.target !== els.modal) return;
       els.modal.hidden = true; modalResolve = null;
       sfx('click');
-      resolve(b ? buttons[+b.dataset.i].value : null);
+      resolve(!b ? null : b.dataset.v !== undefined ? b.dataset.v : buttons[+b.dataset.i].value);
     };
   });
 }
@@ -96,25 +103,6 @@ function thumb(w, h, draw) {
   draw(ctx, w, h);
   return c;
 }
-function isoTile(ctx, cx, cy, w, col, side) {
-  const hw = w / 2, hh = w / 4;
-  if (side) {
-    ctx.fillStyle = side[0];
-    ctx.beginPath(); ctx.moveTo(cx - hw, cy); ctx.lineTo(cx, cy + hh); ctx.lineTo(cx, cy + hh + side[2]); ctx.lineTo(cx - hw, cy + side[2]); ctx.fill();
-    ctx.fillStyle = side[1];
-    ctx.beginPath(); ctx.moveTo(cx + hw, cy); ctx.lineTo(cx, cy + hh); ctx.lineTo(cx, cy + hh + side[2]); ctx.lineTo(cx + hw, cy + side[2]); ctx.fill();
-  }
-  ctx.fillStyle = col;
-  ctx.beginPath(); ctx.moveTo(cx, cy - hh); ctx.lineTo(cx + hw, cy); ctx.lineTo(cx, cy + hh); ctx.lineTo(cx - hw, cy); ctx.closePath(); ctx.fill();
-}
-function arrowUpDown(ctx, cx, cy, up, col) {
-  ctx.fillStyle = col; ctx.strokeStyle = 'rgba(43,45,66,0.5)'; ctx.lineWidth = 1;
-  const s = up ? -1 : 1;
-  ctx.beginPath();
-  ctx.moveTo(cx, cy + 9 * s); ctx.lineTo(cx - 8, cy); ctx.lineTo(cx - 3, cy); ctx.lineTo(cx - 3, cy - 8 * s);
-  ctx.lineTo(cx + 3, cy - 8 * s); ctx.lineTo(cx + 3, cy); ctx.lineTo(cx + 8, cy); ctx.closePath(); ctx.fill(); ctx.stroke();
-}
-const DIRT = ['#c99b5f', '#a87c48'];
 /** A ready-made design ('dz:name') or one the player saved ('my:3'). */
 function designFor(id) {
   if (!id) return null;
@@ -142,20 +130,29 @@ function designThumb(ctx, d, w, h) {
   ctx.strokeStyle = '#2b2d42'; ctx.lineWidth = 5.5;
   ctx.beginPath(); ctx.moveTo(X(pts[0][0]), Y(pts[0][1])); ctx.lineTo(X(3), Y(1.5)); ctx.stroke();
 }
-function itemThumb(kind, id, w, h) {
-  return thumb(w, h, (ctx) => {
-    if (kind === 'ride') thumbRide(ctx, id, w, h);
-    else if (kind === 'stall') thumbStall(ctx, id, w, h);
-    else if (kind === 'scenery') thumbScenery(ctx, SCN[id], w, h);
-    else if (kind === 'coaster') coasterThumb(ctx, id, w, h);
-    else if (kind === 'design') designThumb(ctx, designFor(id), w, h);
-    else if (id === 'pathtile') isoTile(ctx, w / 2, h / 2, w * 0.8, '#f1dfb5', ['#d9c08e', '#c2a877', 4]);
-    else if (id === 'queuetile') { isoTile(ctx, w / 2, h / 2, w * 0.8, '#bfd8f0', ['#8fb0d2', '#7a9bbd', 4]); ctx.strokeStyle = '#3b8ed0'; ctx.lineWidth = 2; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(w * 0.3, h * 0.4); ctx.lineTo(w * 0.7, h * 0.6); ctx.stroke(); ctx.setLineDash([]); }
-    else if (id === 'raise') { isoTile(ctx, w / 2, h / 2 + 4, w * 0.7, '#8cd45f', [...DIRT, 9]); arrowUpDown(ctx, w / 2, h / 2 - 6, true, '#ffd23f'); }
-    else if (id === 'lower') { isoTile(ctx, w / 2, h / 2 + 6, w * 0.7, '#7cc653', [...DIRT, 4]); arrowUpDown(ctx, w / 2, h / 2 - 4, false, '#ffd23f'); }
-    else if (id === 'water') isoTile(ctx, w / 2, h / 2, w * 0.8, '#4fb8ee', [...DIRT, 5]);
-    else if (id === 'fill') { isoTile(ctx, w / 2, h / 2, w * 0.8, '#4fb8ee', [...DIRT, 5]); arrowUpDown(ctx, w / 2, h / 2 - 2, false, '#fff'); }
+function drawItem(ctx, kind, id, w, h) {
+  if (kind === 'ride') thumbRide(ctx, id, w, h);
+  else if (kind === 'stall') thumbStall(ctx, id, w, h);
+  else if (kind === 'scenery') thumbScenery(ctx, SCN[id], w, h);
+  else if (kind === 'coaster') coasterThumb(ctx, id, w, h);
+  else if (kind === 'design') designThumb(ctx, designFor(id), w, h);
+  else landPic(ctx, id, w, h);
+}
+const itemPics = new Map();
+/** The picture on a card: the thing drawn large, cut to its edges and fitted into the card. Kept once made. */
+function itemPic(kind, id) {
+  let c = itemPics.get(kind + id);
+  if (c) return c;
+  const W = 84, H = 58, big = thumb(128, 100, (g, w, h) => { g.translate(w * 0.15, h * 0.17); g.scale(0.7, 0.7); drawItem(g, kind, id, w, h); }), w = big.width, h = big.height, a = big.getContext('2d').getImageData(0, 0, w, h).data;
+  let x0 = w, x1 = 0, y0 = h, y1 = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (a[(y * w + x) * 4 + 3] > 70) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  const k = w / 128, s = Math.min((W - 6) * k / Math.max(1, x1 - x0 + 1), (H - 6) * k / Math.max(1, y1 - y0 + 1), 1.5);
+  c = thumb(W, H, (g) => {
+    g.imageSmoothingQuality = 'high'; g.translate(W / 2, H / 2); g.scale(s / k, s / k);
+    g.drawImage(big, -(x0 + x1 + 1) / 2, -(y0 + y1 + 1) / 2);
   });
+  itemPics.set(kind + id, c);
+  return c;
 }
 
 // ---------- tools and tray ----------
@@ -168,12 +165,9 @@ function buildTools() {
   for (const [id, key] of TOOLS) {
     const b = document.createElement('button');
     b.dataset.tool = id; b.title = t(key);
-    if (id === 'inspect') b.innerHTML = icon('hand');
-    else if (id === 'demolish') b.innerHTML = icon('bulldozer');
-    else {
-      const map = { path: ['x', 'pathtile'], ride: ['ride', 'carousel'], coaster: ['coaster', 'steel'], stall: ['stall', 'burger'], scenery: ['scenery', 'oak'], terrain: ['x', 'raise'] };
-      b.appendChild(itemThumb(map[id][0], map[id][1], 34, 30));
-    }
+    // (the magnifying glass, the path, the hill and the bulldozer are drawn in toolart.js, the others are the things themselves)
+    const own = { ride: (g, w, h) => thumbRide(g, 'carousel', w, h), stall: (g, w, h) => thumbStall(g, 'burger', w, h), scenery: (g, w, h) => thumbScenery(g, SCN.oak, w, h) }[id];
+    b.appendChild(toolPic(id, own));
     const s = document.createElement('span'); s.textContent = t(key); b.appendChild(s);
     els.tools.appendChild(b);
   }
@@ -225,7 +219,7 @@ function buildTray(force) {
       const b = document.createElement('button');
       b.className = 'card' + (locked ? ' locked' : '') + (it.kind === 'design' ? ' design' : '');
       b.dataset.item = it.id; b.dataset.cost = it.cost;
-      b.appendChild(itemThumb(it.kind, it.id, 64, 50));
+      b.appendChild(it.kind === 'design' ? thumb(84, 60, (g, w, h) => drawItem(g, 'design', it.id, w, h)) : itemPic(it.kind, it.id));
       const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = it.name || t('n_' + it.id);
       const pr = document.createElement('div'); pr.className = 'pr';
       if (locked) pr.innerHTML = icon('lock') + esc(t('locked')); else pr.textContent = money(it.cost);
@@ -342,6 +336,7 @@ function areaGhost(tiles) {
   }
   return { kind: 'tiles', tiles: out, ok: true, label: total && out.length > 1 ? money(total) : null, poor: !canAfford(total) };
 }
+const LEAFY = new Set(['oak', 'birch', 'pine', 'cherry', 'maple', 'palm', 'fern', 'bush', 'hedge', 'topiary', 'flowers', 'tulips', 'planter'].map((id) => SCN[id]));
 function applyArea(tiles, skipFirst) {
   const list = tiles.filter(([x, y]) => inB(x, y));
   if (!list.length) return;
@@ -349,19 +344,25 @@ function applyArea(tiles, skipFirst) {
     const w = whatAt(list[0][0], list[0][1]);
     if (w && (w.kind === 'obj' || w.kind === 'coaster')) { askDemolish(w.id); return; }
   }
-  const snap = snapshot(list.map(([x, y]) => idx(x, y)));
-  let n = 0, bad = null, last = null;
+  const snap = snapshot(list.map(([x, y]) => idx(x, y))), done = [], was = ui.tool === 'demolish' ? list.map(([x, y]) => S.scn[idx(x, y)]) : null;
+  let n = 0, bad = null;
   for (let k = skipFirst ? 1 : 0; k < list.length; k++) {
     const r = applyOne(list[k][0], list[k][1]);
-    if (r.ok) { n++; last = list[k]; }
+    if (r.ok) { n++; done.push(list[k]); }
     else if (r.why === 'e_money') { bad = r; break; }
     else if (!bad && r.why && r.why !== 'e_same' && r.why !== 'e_none') bad = r;
   }
   if (n) {
     sfx(ui.tool === 'demolish' ? 'remove' : 'path');
     setUndo(snap);
-    const i = idx(last[0], last[1]);
-    burst(isoX(last[0] + 0.5, last[1] + 0.5), isoY(last[0] + 0.5, last[1] + 0.5, S.h[i]), S.water[i] ? 'splash' : 'dust', 6);
+    if (ui.tool === 'scenery') sprout(done.map(([x, y]) => idx(x, y)));
+    // a puff on every tile, or on some of them if there are many
+    const each = Math.ceil(done.length / 14);
+    for (let k = done.length - 1; k >= 0; k -= each) {
+      const [x, y] = done[k], i = idx(x, y), sc = was ? was[list.indexOf(done[k])] : 0;
+      burst(isoX(x + 0.5, y + 0.5), isoY(x + 0.5, y + 0.5, S.h[i]), S.water[i] ? 'splash' : 'dust', done.length > 3 ? 3 : 6);
+      if (LEAFY.has(sc)) burst(isoX(x + 0.5, y + 0.5), isoY(x + 0.5, y + 0.5, S.h[i]) - 14, 'leaf', 7);
+    }
   }
   if (bad && (!n || bad.why === 'e_money')) fail(bad);
   buildTray();
@@ -439,14 +440,14 @@ function applyTool(tile) {
       if (!ui.item) return;
       const b = boxFor(tile), snap = snapshot(boxTiles(b));
       r = placeRide(ui.item, b.x, b.y, ui.rot);
-      if (r.ok) { sfx('place'); flagAccess(r.obj); setUndo(snap); } else fail(r);
+      if (r.ok) { sfx('place'); land(4, r.obj); flagAccess(r.obj); setUndo(snap); } else fail(r);
       break;
     }
     case 'stall': {
       if (!ui.item) return;
       const snap = snapshot([idx(x, y)].filter(() => inB(x, y)));
       r = placeStall(ui.item, x, y);
-      if (r.ok) { sfx('place'); flagAccess(r.obj); setUndo(snap); } else fail(r);
+      if (r.ok) { sfx('place'); land(2.5, r.obj); flagAccess(r.obj); setUndo(snap); } else fail(r);
       break;
     }
     case 'coaster': {
@@ -457,18 +458,20 @@ function applyTool(tile) {
         if (r.ok) {
           const c = r.obj;
           c.capacity = coasterCap(c); c.open = c.sim.ok; S.pv++;
-          sfx('goal'); confetti(view.w, view.h, 60); flagAccess(c);
+          sfx('goal'); confetti(view.w, view.h, 60); land(5); flagAccess(c);
           ui.item = null; ui.tool = 'inspect'; markTool(); openPanel('obj', c.id);
         } else fail(r);
         break;
       }
       r = startCoaster(ui.item, s.x, s.y, s.d);
-      if (r.ok) { sfx('place'); r.obj.capacity = coasterCap(r.obj); enterEditor(r.obj.id); } else fail(r);
+      if (r.ok) { sfx('place'); land(3); r.obj.capacity = coasterCap(r.obj); enterEditor(r.obj.id); } else fail(r);
       break;
     }
   }
   buildTray();
 }
+/** The bump when what was just placed reaches the ground. */
+function land(px, o) { if (o) o.pop = performance.now() / 1000; setTimeout(() => bump(px), FALL * 1000); }
 function boxTiles(b) {
   const out = [];
   for (let j = 0; j < b.h; j++) for (let i = 0; i < b.w; i++) if (inB(b.x + i, b.y + j)) out.push(idx(b.x + i, b.y + j));
@@ -478,6 +481,12 @@ function flagAccess(o) {
   o.noAccess = !accessTiles(o).length;
   if (o.noAccess) toast(t('no_access'), 'bad');
 }
+/** What is torn down goes up in dust. */
+function crumble(o) {
+  const [x, y] = objCenter(o), r = o.kind === 'coaster' ? 40 : (o.w + o.h) * 9;
+  for (let k = 0; k < 5; k++) burst(x + (Math.random() * 2 - 1) * r, y + (Math.random() * 2 - 1) * r * 0.5, 'dust', 7);
+  bump(3);
+}
 async function askDemolish(id) {
   const o = S.objs[id];
   if (!o) return;
@@ -486,6 +495,7 @@ async function askDemolish(id) {
     [{ label: t('no'), value: 0 }, { label: t('demolish'), cls: 'red', value: 1 }]);
   if (!yes || !S.objs[id]) return;
   if (ui.editing === id) exitEditor(true);
+  crumble(o);
   removeObj(id);
   if (ui.sel && ui.sel.kind === 'obj' && ui.sel.id === id) closePanel();
   sfx('remove');
@@ -707,24 +717,24 @@ function drawGraph(c, cv) {
   zMax = Math.max(zMax, high);
   const top = 13, bot = 3, X = (d) => 2 + (d / L) * (W - 4), Y = (z) => top + (1 - (z - zMin) / (zMax - zMin)) * (H - top - bot);
   // the ground under the track
-  g.fillStyle = '#e3e8f0';
+  g.fillStyle = 'rgba(125,255,207,0.2)';
   g.beginPath(); g.moveTo(X(0), H);
   for (let k = 0; k <= last; k++) g.lineTo(X(D[k]), Y(ground[k]));
   g.lineTo(X(L), H); g.closePath(); g.fill();
   // the station's level
-  g.strokeStyle = 'rgba(43,45,66,0.18)'; g.lineWidth = 1; g.setLineDash([3, 3]);
+  g.strokeStyle = 'rgba(190,255,232,0.3)'; g.lineWidth = 1; g.setLineDash([3, 3]);
   g.beginPath(); g.moveTo(0, Y(0) + 0.5); g.lineTo(W, Y(0) + 0.5); g.stroke(); g.setLineDash([]);
   // the track, coloured by speed
   const maxV = Math.max(15, sim.maxV || 0);
-  const col = (v) => (v < 0.5 ? mixHex('#3b8ed0', '#ffd23f', v * 2) : mixHex('#ffd23f', '#ef476f', (v - 0.5) * 2));
+  const col = (v) => (v < 0.5 ? mixHex('#4aa8ff', '#ffd23f', v * 2) : mixHex('#ffd23f', '#ef476f', (v - 0.5) * 2));
   g.lineWidth = 2.6; g.lineCap = 'round';
   for (let k = 0; k < last; k++) {
     const a = k % n, b = (k + 1) % n, p = c.pieces[sim.PI[a]];
-    g.strokeStyle = k >= used ? '#b7bfcc' : col(Math.min(1, (sim.v[k] || 0) / maxV));
+    g.strokeStyle = k >= used ? '#6f66a0' : col(Math.min(1, (sim.v[k] || 0) / maxV));
     g.beginPath(); g.moveTo(X(D[k]), Y(sim.Z[a] - base)); g.lineTo(X(D[k + 1]), Y(sim.Z[b] - base)); g.stroke();
     if (p && p.chain) {
       // a lift: little chain links along it
-      g.strokeStyle = 'rgba(43,45,66,0.55)'; g.lineWidth = 1;
+      g.strokeStyle = 'rgba(255,255,255,0.6)'; g.lineWidth = 1;
       g.beginPath(); g.moveTo(X(D[k]), Y(sim.Z[a] - base) + 3); g.lineTo(X(D[k + 1]), Y(sim.Z[b] - base) + 3); g.stroke();
       g.lineWidth = 2.6;
     }
@@ -747,7 +757,7 @@ function drawGraph(c, cv) {
     g.fillText('!', X(D[k]), Y(sim.Z[k % n] - base) + 0.5);
   }
   // the highest point and the top speed
-  g.font = '700 10px ui-rounded, system-ui, sans-serif'; g.textBaseline = 'top'; g.fillStyle = '#6b7088';
+  g.font = '700 10px ui-rounded, system-ui, sans-serif'; g.textBaseline = 'top'; g.fillStyle = '#9ff5d6';
   g.textAlign = 'left'; g.fillText('↕ ' + t('meters', num(Math.round(high * 2))), 3, 1);
   if (sim.maxV > 0) { g.textAlign = 'right'; g.fillText(t('kmh', num(sim.maxV * 3.6)), W - 3, 1); }
 }
@@ -994,6 +1004,7 @@ function panelHTML() {
       <div class="row"><span>${esc(t('s_music'))}</span><button class="switch" data-act="music" data-k="music"></button></div>
       <div class="row"><span>${esc(t('s_sfx'))}</span><button class="switch" data-act="sfx" data-k="sfx"></button></div>
       <div class="row"><span>${esc(t('s_night'))}</span><button class="switch" data-act="night" data-k="night"></button></div>
+      ${canBuzz() ? `<div class="row"><span>${esc(t('s_buzz'))}</span><button class="switch" data-act="buzz" data-k="buzz"></button></div>` : ''}
       <div class="row"><span>${esc(t('s_lang'))}</span><button class="switch on" data-act="lang">${esc(t('lang_name'))}</button></div>
       <div class="btns"><button class="btn flat" data-act="help">${esc(t('m_help'))}</button><button class="btn flat" data-act="save">${esc(t('s_save'))}</button></div>
       <div class="btns"><button class="btn flat ic" data-act="photo">${icon('camera')}${esc(t('photo_mode'))}</button><button class="btn flat ic" data-act="share">${icon('share')}${esc(t('share_park'))}</button></div>
@@ -1176,10 +1187,10 @@ function panelValues() {
   } else if (p.type === 'settings') {
     v.together = t(room.code ? 'mp_room_n' : 'mp_title', room.code);
     v.pname = S.name || t('sc_' + S.sc);
-    v.music = t(audio.music ? 'on' : 'off'); v.sfx = t(audio.sfx ? 'on' : 'off'); v.night = t(look.night ? 'on' : 'off');
+    v.music = t(audio.music ? 'on' : 'off'); v.sfx = t(audio.sfx ? 'on' : 'off'); v.night = t(look.night ? 'on' : 'off'); v.buzz = t(hand.on ? 'on' : 'off');
     const ps = ui.hooks.shareState ? ui.hooks.shareState() : 'off';
     show.publish = ps === 'ready' && !S.daily; show.publogin = ps === 'login' && !S.daily; show.together = !S.daily;
-    return { v, w, show, cls: { music: audio.music, sfx: audio.sfx, night: look.night } };
+    return { v, w, show, cls: { music: audio.music, sfx: audio.sfx, night: look.night, buzz: hand.on } };
   }
   return { v, w, show, cls: p.type === 'obj' ? { open: S.objs[p.id].open } : {} };
 }
@@ -1317,7 +1328,7 @@ function onPanel(e) {
     if (a === 'publish') { ui.hooks.publish(); return; }
     if (a === 'photo') { setPhoto(true); return; }
     if (a === 'share') { ui.hooks.share(); return; }
-    if (a === 'music' || a === 'sfx' || a === 'lang' || a === 'save' || a === 'tomenu' || a === 'night' || a === 'rename') ui.hooks[a]();
+    if (a === 'music' || a === 'sfx' || a === 'lang' || a === 'save' || a === 'tomenu' || a === 'night' || a === 'buzz' || a === 'rename') ui.hooks[a]();
     else if (a === 'help') showHelp();
   }
   refreshPanel();
@@ -1456,7 +1467,12 @@ export function handleEvents() {
     else if (e.type === 'built') {
       const o = S.objs[e.id];
       if (o && NEW_RIDES.has(o.type)) ui.hooks.stat('new-ride');
-      if (o) { o.pop = performance.now() / 1000; const [x, y] = objCenter(o); burst(x, y + 8, 'dust', 14); }
+      if (o) {
+        // it drops in: the dust flies when it lands
+        if (!o.pop) o.pop = performance.now() / 1000;
+        const [x, y] = objCenter(o), r = (o.w + o.h) * 8;
+        setTimeout(() => { for (let k = 0; k < 4; k++) burst(x + (k % 2 ? r : -r) * 0.8, y + (k < 2 ? r : -r) * 0.4 + 6, 'dust', 6); }, calm() ? 0 : FALL * 1000);
+      }
     } else if (e.type === 'dispatch') {
       const o = S.objs[e.id];
       if (o && e.sum > 0 && cam.zoom >= 0.5) { const [x, y] = objCenter(o); floatText(x, y - 30, '+' + money(Math.round(e.sum))); }
@@ -1622,7 +1638,7 @@ function cancelArea() { ui.area = null; ui.ghost = null; }
 function onDown(e) {
   unlock();
   const wasTouch = ui.touch;
-  ui.touch = e.pointerType === 'touch';
+  ui.touch = hand.touch = e.pointerType === 'touch';
   if (wasTouch !== ui.touch) updateInfo();
   try { els.canvas.setPointerCapture(e.pointerId); } catch (err) { /* not every pointer can be captured */ }
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: false });
@@ -1776,13 +1792,17 @@ function onKey(e) {
   else if (k === '-') { zoomTo = Math.max(0.35, (zoomTo || cam.zoom) / 1.25); zoomAtX = view.w / 2; zoomAtY = view.h / 2; }
 }
 /** Camera movement: keys, gliding after a drag, smooth zoom, following a train, and moving to a target. */
+/** Where the entrance stands in the picture. */
+function gateAt() { const e = S.ent; return [isoX(e.x + 0.5, e.y + 0.5), isoY(e.x + 0.5, e.y + 0.5, S.h[idx(e.x, e.y)])]; }
+const glide = { x: 0, y: 0 }, ahead = { id: 0, px: 0, py: 0, x: 0, y: 0 };
 export function moveCamera(dt) {
-  const sp = (520 / cam.zoom) * dt;
-  let moved = false;
-  if (keys.has('a') || (!ui.editing && keys.has('arrowleft'))) { cam.x -= sp; moved = true; }
-  if (keys.has('d') || (!ui.editing && keys.has('arrowright'))) { cam.x += sp; moved = true; }
-  if (keys.has('w') || (!ui.editing && keys.has('arrowup'))) { cam.y -= sp; moved = true; }
-  if (keys.has('s') || (!ui.editing && keys.has('arrowdown'))) { cam.y += sp; moved = true; }
+  // with the keys the view gathers speed and glides to a stop
+  const on = (k, arrow) => keys.has(k) || (!ui.editing && keys.has(arrow)) ? 1 : 0;
+  const gx = on('d', 'arrowright') - on('a', 'arrowleft'), gy = on('s', 'arrowdown') - on('w', 'arrowup'), ease = calm() ? 1 : 1 - Math.exp(-dt * 13);
+  glide.x += (gx - glide.x) * ease; glide.y += (gy - glide.y) * ease;
+  const moved = !!(gx || gy);
+  if (!moved && Math.abs(glide.x) + Math.abs(glide.y) < 0.02) glide.x = glide.y = 0;
+  if (glide.x || glide.y) { cam.x += (560 / cam.zoom) * dt * glide.x; cam.y += (560 / cam.zoom) * dt * glide.y; }
   if (moved) { ui.camTarget = null; if (S.tut === 0) S.tut = 1; if (ui.follow && !ui.editing) stopFollow(); }
   if (zoomTo) {
     const z = cam.zoom + (zoomTo - cam.zoom) * Math.min(1, dt * 14);
@@ -1799,7 +1819,14 @@ export function moveCamera(dt) {
   if (c && ui.followPos && !pointers.size) {
     // keep the train in the middle of the part of the screen that the bars leave free
     const k = Math.min(1, dt * 4), off = ((els.top.offsetHeight + view.h - els.bottom.offsetHeight) / 2 - view.h / 2) / cam.zoom;
-    cam.x += (ui.followPos[0] - cam.x) * k; cam.y += (ui.followPos[1] - off - cam.y) * k;
+    // and look a little ahead of it, the way it is going
+    if (ahead.id === ui.follow && dt > 0 && !calm()) {
+      const q = 1 - Math.exp(-dt * 2.2), most = 70;
+      ahead.x += (Math.max(-most, Math.min(most, (ui.followPos[0] - ahead.px) / dt * 0.3)) - ahead.x) * q;
+      ahead.y += (Math.max(-most, Math.min(most, (ui.followPos[1] - ahead.py) / dt * 0.3)) - ahead.y) * q;
+    } else { ahead.id = ui.follow; ahead.x = ahead.y = 0; }
+    ahead.px = ui.followPos[0]; ahead.py = ui.followPos[1];
+    cam.x += (ui.followPos[0] + ahead.x - cam.x) * k; cam.y += (ui.followPos[1] + ahead.y - off - cam.y) * k;
   } else if (ui.camTarget) {
     const k = Math.min(1, dt * 6);
     cam.x += (ui.camTarget[0] - cam.x) * k; cam.y += (ui.camTarget[1] - cam.y) * k;
@@ -1900,6 +1927,8 @@ export function initUI(hooks) {
     if (s) { S.speed = +s.dataset.speed; sfx('click'); refreshHUD(); return; }
     if (e.target.closest('#b-open')) {
       S.open = !S.open; sfx(S.open ? 'goal' : 'click'); refreshHUD();
+      // the gates open: paper flies over the entrance
+      if (S.open && !calm()) { const [gx, gy] = gateAt(); for (const d of [-26, 26]) burst(gx + d, gy - 44, 'party', 22); }
     }
   });
   els.tutorial.addEventListener('click', (e) => {

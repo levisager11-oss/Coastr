@@ -2,6 +2,7 @@
 // Only loaded with ?record=1 (see the end of main.js): the normal game never runs this. It builds a park in
 // code, lets it run with no interface, and flies the camera. The recorder in toki-clips drives time itself
 // and reads window.__record.
+import { filming } from './land.js';
 import { S, newGame, events } from './world.js';
 import { tick } from './sim.js';
 import { render, cam, view, look, isoX, isoY } from './render.js';
@@ -43,7 +44,7 @@ export function startRecording(setFrame, canvas) {
   window.__record = rec;
   for (const id of ['menu', 'hud', 'modal', 'toasts', 'confirm']) { const el = document.getElementById(id); if (el) el.style.display = 'none'; }
   document.body.style.background = '#000';
-  look.auto = false; look.q = 0; look.night = true; look.dark = 0;
+  look.auto = false; look.q = 0; look.night = true; look.dark = 0; filming();
   clearFx();
   const ui = { ghost: null, sel: null, editing: 0, follow: 0, photo: true, handle: null, pick: null };
   const ctx = canvas.getContext('2d');
