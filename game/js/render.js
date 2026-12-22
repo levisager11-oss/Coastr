@@ -16,6 +16,7 @@ import { drawPiece, drawCar, stationRoof, setTrackDetail, coasterThumb, trackPic
 import { isoX, isoY, heff, shade, rectPath } from './iso.js';
 import { themeOf, QUEUE, hash, SEA, groundFrame, tilesAgain, covers, cliffDrop, setShapes } from './land.js';
 import { solidsOf } from './cast.js';
+import { calm, grow, FALL } from './feel.js';
 import { clearLights, pool, halo, drawLight, RIDE_GLOW, TRACK_GLOW, WARM, COOL, PINK, FIRE } from './light.js';
 import { room, COLORS, playerName } from './net.js';
 
@@ -349,10 +350,12 @@ export function render(ctx, time, ui) {
     if (sc) {
       // a fence joins up with the fences on the tiles round it: 1 = at x - 1, 2 = x + 1, 4 = y - 1, 8 = y + 1
       const nb = sc === SCN.fence ? (x > 0 && S.scn[i - 1] === sc ? 1 : 0) | (x + 1 < N && S.scn[i + 1] === sc ? 2 : 0) | (y > 0 && S.scn[i - N] === sc ? 4 : 0) | (y + 1 < N && S.scn[i + N] === sc ? 8 : 0) : undefined;
-      const hsh = hash(x, y);
-      stampScenery(ctx, sc, sx, sy + HH, hsh, dark > 0.3, nb, sway && SWAY[sc] ? Math.sin(time * 1.3 + hsh * 20) * 0.022 + Math.sin(time * 2.9 + hsh * 47) * 0.008 : 0);
+      const hsh = hash(x, y), up = grow(i, time);
+      if (up !== 1) { ctx.save(); ctx.translate(sx, sy + HH); ctx.scale(up, up); ctx.translate(-sx, -sy - HH); }
+      stampScenery(ctx, sc, sx, sy + HH, hsh, dark > 0.3, nb, up !== 1 ? 1e-6 : sway && SWAY[sc] ? Math.sin(time * 1.3 + hsh * 20) * 0.022 + Math.sin(time * 2.9 + hsh * 47) * 0.008 : 0);
       if (BLOOM[sc] && lively) flutter(ctx, sx, sy + HH, time, hsh, dark);
       if (MOVES[sc] && fine) moveScenery(ctx, sc, sx, sy + HH, time, hsh);
+      if (up !== 1) ctx.restore();
       if (dark > 0.05 && GLOW[sc]) {
         const [r, col, top, hr] = GLOW[sc], k = sc === SCN.torch ? 0.9 + Math.sin(time * 9 + x * 3) * 0.1 : 1;
         pool(sx, sy + HH, r, col, k); halo(sx, sy + HH - top, hr, col, k);
@@ -400,9 +403,11 @@ export function render(ctx, time, ui) {
     // on a whole device pixel, so what is kept as a picture and what is drawn on top of it fit together exactly
     const ox = (Math.round(isoX(o.x + o.w / 2, o.y + o.h / 2) * px.a + px.e) - px.e) / px.a, oy = (Math.round(isoY(o.x + o.w / 2, o.y + o.h / 2, o.z) * px.a + px.f) - px.f) / px.a;
     // a new building pops up with a little bounce
-    const age = o.pop ? time - o.pop : 9;
-    const squash = age < 0.45 ? 1 + Math.sin((age / 0.45) * Math.PI) * 0.16 * (1 - age / 0.45) - (age < 0.12 ? (0.12 - age) * 2.5 : 0) : 1;
-    if (squash !== 1) { bent(true); ctx.save(); ctx.translate(ox, oy); ctx.scale(2 - squash, squash); ctx.translate(-ox, -oy); }
+    // (it falls the last bit, squashes as it lands and settles)
+    const age = o.pop && !calm() ? time - o.pop : 9, down = age - FALL;
+    const lift = down < 0 ? 46 * (1 - Math.max(0, age / FALL) ** 2) : 0;
+    const squash = down < 0 ? 1.06 : down < 0.6 ? 1 - Math.sin(down * 21) * Math.exp(-down * 7.5) * 0.17 : 1;
+    if (squash !== 1) { bent(true); ctx.save(); ctx.translate(ox, oy - lift); ctx.scale(2 - squash, squash); ctx.translate(-ox, -oy); }
     setOrigin(ox, oy);
     if (o.kind === 'ride') drawRide(ctx, o, time); else drawStall(ctx, o, time);
     if (squash !== 1) { ctx.restore(); bent(false); }

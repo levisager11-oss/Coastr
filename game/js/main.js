@@ -14,6 +14,7 @@ import { t, setLang, detectLang, lang, money, num } from './i18n.js';
 import { audio, setMusic, setSfx, sfx, suspend, unlock, setScene } from './audio.js';
 import { icon } from './icons.js';
 import { logo } from './logo.js';
+import { calm, hand, rumble, dip, stopFeel } from './feel.js';
 import { buildDemo, runDemo } from './demo.js';
 
 const canvas = document.getElementById('c');
@@ -40,7 +41,7 @@ const demoUi = { ghost: null, sel: null, editing: 0, follow: 0, photo: true }; /
 function store(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch (e) { return false; } }
 function load(key) { try { const s = localStorage.getItem(key); return s ? JSON.parse(s) : null; } catch (e) { return null; } }
 const settings = Object.assign({ lang: detectLang(), music: true, sfx: true, night: true, name: '' }, load(KEY.settings) || {});
-function saveSettings() { store(KEY.settings, { lang, music: audio.music, sfx: audio.sfx, night: look.night, name: settings.name }); }
+function saveSettings() { store(KEY.settings, { lang, music: audio.music, sfx: audio.sfx, night: look.night, buzz: hand.on, name: settings.name }); }
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 function saveGame(show) {
   if (!playing || !curKey) return;
@@ -236,7 +237,6 @@ let menuSmall = false;
 let menuView = 'main';
 // free building: a coaster as a white drawing on blue paper
 const BLUEPRINT = '<svg viewBox="0 0 120 90" fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round"><g stroke-width="1.2" opacity=".6"><path d="M14 70V60M26 70V44M38 70V29M50 70V41M62 70V62M76 70V62M94 70V60M106 70V60"/><path d="M8 70H112M8 78H112M8 75v6M112 75v6"/></g><path d="M8 60C24 60 27 24 40 24S54 62 68 62C92 62 98 24 82 24S72 62 96 60H112" stroke-width="3"/><path d="M29.5 32.5C33 24 36 19.5 40 19.5S46 23 49.5 30" stroke="#ffcf4a" stroke-width="6" stroke-linecap="butt" stroke-dasharray="6.5 1.6"/></svg>';
-const calm = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 /** A map as a poster: its picture (tools/pictures.mjs paints them with the game itself), its name and the stars won there. */
 function poster(sc, attr, locked = 0, stars = true) {
   return `<button class="po${locked ? ' locked' : ''}" ${attr}><i><img src="posters/${sc}.webp" alt="" width="480" height="360" draggable="false">${locked ? `<em aria-label="${t('sc_need', locked)}">${icon('lock')}${locked}${icon('star')}</em>` : ''}</i>
@@ -473,7 +473,7 @@ function startGame(mode, fresh, sc = 'meadows', key = null, data = null) {
   // (nothing that happened while loading is announced, except that staff were hired for an older park)
   const hired = events.filter((e) => e.type === 'staffnew');
   events.length = 0; events.push(...hired);
-  clearFx();
+  clearFx(); stopFeel();
   playing = true;
   canvas.classList.remove('wait');
   menuEl.hidden = true; hudEl.hidden = false;
@@ -496,7 +496,7 @@ function toMenu() {
   playing = false; curKey = null; menuView = 'main';
   hudEl.hidden = true; menuEl.hidden = false;
   closePanel();
-  clearFx();
+  clearFx(); stopFeel();
   showDemo();
   buildMenu();
 }
@@ -797,6 +797,7 @@ const hooks = {
   async renameMe() { const v = await myName(true); if (v && net.on) renameMe(v); },
   month() { saveGame(false); sendScores(); },
   night() { look.night = !look.night; saveSettings(); },
+  buzz() { hand.on = !hand.on; saveSettings(); rumble('goal'); },
   star() { saveGame(false); noteStars(); sfx('goal'); },
   achievement,
   stat,
@@ -873,7 +874,8 @@ function frame(now) {
     last = now;
     updateFx(dt, cam.x, cam.y, view.w / cam.zoom, sp > 0);
     updateSounds(dt);
-    render(ctx, now / 1000, ui);
+    const down = dip(dt) / cam.zoom;
+    cam.y -= down; render(ctx, now / 1000, ui); cam.y += down;
     shareEvents(events);
     handleEvents();
     updateTestHud();
@@ -904,7 +906,7 @@ window.addEventListener('pagehide', () => { saveGame(false); sendScores(); });
 
 // ---------- go ----------
 setLang(settings.lang);
-audio.music = settings.music; audio.sfx = settings.sfx; look.night = settings.night !== false;
+audio.music = settings.music; audio.sfx = settings.sfx; look.night = settings.night !== false; hand.on = settings.buzz !== false;
 noteStars();
 resize();
 initUI(hooks);

@@ -22,11 +22,15 @@ import { cam, view, look, pickTile, pickThing, toWorld, isoX, isoY, coasterThumb
 import { drawRide, drawStall, thumbRide, thumbStall } from './sprites.js';
 import { thumbScenery } from './scenery.js';
 import { t, money, num, lang } from './i18n.js';
-import { sfx, unlock, audio, setScene, hasSample } from './audio.js';
+import { sfx as sound, unlock, audio, setScene, hasSample } from './audio.js';
 import { icon } from './icons.js';
 import { toolPic, landPic } from './toolart.js';
 import { burst, floatText, confetti, fxHooks } from './fx.js';
+import { calm, hand, canBuzz, rumble, bump, sprout, FALL } from './feel.js';
 import { room, COLORS, MAX_PLAYERS, setCursor } from './net.js';
+
+/** The sounds of the player's own doings also buzz in the hand; the park's sounds (they come with a loudness) do not. */
+function sfx(name, vol) { sound(name, vol); if (vol === undefined) rumble(name); }
 
 export const ui = {
   tool: 'inspect', item: null, rot: 0, ghost: null, sel: null, editing: 0, follow: 0, followPos: null,
@@ -332,6 +336,7 @@ function areaGhost(tiles) {
   }
   return { kind: 'tiles', tiles: out, ok: true, label: total && out.length > 1 ? money(total) : null, poor: !canAfford(total) };
 }
+const LEAFY = new Set(['oak', 'birch', 'pine', 'cherry', 'maple', 'palm', 'fern', 'bush', 'hedge', 'topiary', 'flowers', 'tulips', 'planter'].map((id) => SCN[id]));
 function applyArea(tiles, skipFirst) {
   const list = tiles.filter(([x, y]) => inB(x, y));
   if (!list.length) return;
@@ -339,19 +344,25 @@ function applyArea(tiles, skipFirst) {
     const w = whatAt(list[0][0], list[0][1]);
     if (w && (w.kind === 'obj' || w.kind === 'coaster')) { askDemolish(w.id); return; }
   }
-  const snap = snapshot(list.map(([x, y]) => idx(x, y)));
-  let n = 0, bad = null, last = null;
+  const snap = snapshot(list.map(([x, y]) => idx(x, y))), done = [], was = ui.tool === 'demolish' ? list.map(([x, y]) => S.scn[idx(x, y)]) : null;
+  let n = 0, bad = null;
   for (let k = skipFirst ? 1 : 0; k < list.length; k++) {
     const r = applyOne(list[k][0], list[k][1]);
-    if (r.ok) { n++; last = list[k]; }
+    if (r.ok) { n++; done.push(list[k]); }
     else if (r.why === 'e_money') { bad = r; break; }
     else if (!bad && r.why && r.why !== 'e_same' && r.why !== 'e_none') bad = r;
   }
   if (n) {
     sfx(ui.tool === 'demolish' ? 'remove' : 'path');
     setUndo(snap);
-    const i = idx(last[0], last[1]);
-    burst(isoX(last[0] + 0.5, last[1] + 0.5), isoY(last[0] + 0.5, last[1] + 0.5, S.h[i]), S.water[i] ? 'splash' : 'dust', 6);
+    if (ui.tool === 'scenery') sprout(done.map(([x, y]) => idx(x, y)));
+    // a puff on every tile, or on some of them if there are many
+    const each = Math.ceil(done.length / 14);
+    for (let k = done.length - 1; k >= 0; k -= each) {
+      const [x, y] = done[k], i = idx(x, y), sc = was ? was[list.indexOf(done[k])] : 0;
+      burst(isoX(x + 0.5, y + 0.5), isoY(x + 0.5, y + 0.5, S.h[i]), S.water[i] ? 'splash' : 'dust', done.length > 3 ? 3 : 6);
+      if (LEAFY.has(sc)) burst(isoX(x + 0.5, y + 0.5), isoY(x + 0.5, y + 0.5, S.h[i]) - 14, 'leaf', 7);
+    }
   }
   if (bad && (!n || bad.why === 'e_money')) fail(bad);
   buildTray();
@@ -429,14 +440,14 @@ function applyTool(tile) {
       if (!ui.item) return;
       const b = boxFor(tile), snap = snapshot(boxTiles(b));
       r = placeRide(ui.item, b.x, b.y, ui.rot);
-      if (r.ok) { sfx('place'); flagAccess(r.obj); setUndo(snap); } else fail(r);
+      if (r.ok) { sfx('place'); land(4, r.obj); flagAccess(r.obj); setUndo(snap); } else fail(r);
       break;
     }
     case 'stall': {
       if (!ui.item) return;
       const snap = snapshot([idx(x, y)].filter(() => inB(x, y)));
       r = placeStall(ui.item, x, y);
-      if (r.ok) { sfx('place'); flagAccess(r.obj); setUndo(snap); } else fail(r);
+      if (r.ok) { sfx('place'); land(2.5, r.obj); flagAccess(r.obj); setUndo(snap); } else fail(r);
       break;
     }
     case 'coaster': {
@@ -447,18 +458,20 @@ function applyTool(tile) {
         if (r.ok) {
           const c = r.obj;
           c.capacity = coasterCap(c); c.open = c.sim.ok; S.pv++;
-          sfx('goal'); confetti(view.w, view.h, 60); flagAccess(c);
+          sfx('goal'); confetti(view.w, view.h, 60); land(5); flagAccess(c);
           ui.item = null; ui.tool = 'inspect'; markTool(); openPanel('obj', c.id);
         } else fail(r);
         break;
       }
       r = startCoaster(ui.item, s.x, s.y, s.d);
-      if (r.ok) { sfx('place'); r.obj.capacity = coasterCap(r.obj); enterEditor(r.obj.id); } else fail(r);
+      if (r.ok) { sfx('place'); land(3); r.obj.capacity = coasterCap(r.obj); enterEditor(r.obj.id); } else fail(r);
       break;
     }
   }
   buildTray();
 }
+/** The bump when what was just placed reaches the ground. */
+function land(px, o) { if (o) o.pop = performance.now() / 1000; setTimeout(() => bump(px), FALL * 1000); }
 function boxTiles(b) {
   const out = [];
   for (let j = 0; j < b.h; j++) for (let i = 0; i < b.w; i++) if (inB(b.x + i, b.y + j)) out.push(idx(b.x + i, b.y + j));
@@ -468,6 +481,12 @@ function flagAccess(o) {
   o.noAccess = !accessTiles(o).length;
   if (o.noAccess) toast(t('no_access'), 'bad');
 }
+/** What is torn down goes up in dust. */
+function crumble(o) {
+  const [x, y] = objCenter(o), r = o.kind === 'coaster' ? 40 : (o.w + o.h) * 9;
+  for (let k = 0; k < 5; k++) burst(x + (Math.random() * 2 - 1) * r, y + (Math.random() * 2 - 1) * r * 0.5, 'dust', 7);
+  bump(3);
+}
 async function askDemolish(id) {
   const o = S.objs[id];
   if (!o) return;
@@ -476,6 +495,7 @@ async function askDemolish(id) {
     [{ label: t('no'), value: 0 }, { label: t('demolish'), cls: 'red', value: 1 }]);
   if (!yes || !S.objs[id]) return;
   if (ui.editing === id) exitEditor(true);
+  crumble(o);
   removeObj(id);
   if (ui.sel && ui.sel.kind === 'obj' && ui.sel.id === id) closePanel();
   sfx('remove');
@@ -984,6 +1004,7 @@ function panelHTML() {
       <div class="row"><span>${esc(t('s_music'))}</span><button class="switch" data-act="music" data-k="music"></button></div>
       <div class="row"><span>${esc(t('s_sfx'))}</span><button class="switch" data-act="sfx" data-k="sfx"></button></div>
       <div class="row"><span>${esc(t('s_night'))}</span><button class="switch" data-act="night" data-k="night"></button></div>
+      ${canBuzz() ? `<div class="row"><span>${esc(t('s_buzz'))}</span><button class="switch" data-act="buzz" data-k="buzz"></button></div>` : ''}
       <div class="row"><span>${esc(t('s_lang'))}</span><button class="switch on" data-act="lang">${esc(t('lang_name'))}</button></div>
       <div class="btns"><button class="btn flat" data-act="help">${esc(t('m_help'))}</button><button class="btn flat" data-act="save">${esc(t('s_save'))}</button></div>
       <div class="btns"><button class="btn flat ic" data-act="photo">${icon('camera')}${esc(t('photo_mode'))}</button><button class="btn flat ic" data-act="share">${icon('share')}${esc(t('share_park'))}</button></div>
@@ -1166,10 +1187,10 @@ function panelValues() {
   } else if (p.type === 'settings') {
     v.together = t(room.code ? 'mp_room_n' : 'mp_title', room.code);
     v.pname = S.name || t('sc_' + S.sc);
-    v.music = t(audio.music ? 'on' : 'off'); v.sfx = t(audio.sfx ? 'on' : 'off'); v.night = t(look.night ? 'on' : 'off');
+    v.music = t(audio.music ? 'on' : 'off'); v.sfx = t(audio.sfx ? 'on' : 'off'); v.night = t(look.night ? 'on' : 'off'); v.buzz = t(hand.on ? 'on' : 'off');
     const ps = ui.hooks.shareState ? ui.hooks.shareState() : 'off';
     show.publish = ps === 'ready' && !S.daily; show.publogin = ps === 'login' && !S.daily; show.together = !S.daily;
-    return { v, w, show, cls: { music: audio.music, sfx: audio.sfx, night: look.night } };
+    return { v, w, show, cls: { music: audio.music, sfx: audio.sfx, night: look.night, buzz: hand.on } };
   }
   return { v, w, show, cls: p.type === 'obj' ? { open: S.objs[p.id].open } : {} };
 }
@@ -1307,7 +1328,7 @@ function onPanel(e) {
     if (a === 'publish') { ui.hooks.publish(); return; }
     if (a === 'photo') { setPhoto(true); return; }
     if (a === 'share') { ui.hooks.share(); return; }
-    if (a === 'music' || a === 'sfx' || a === 'lang' || a === 'save' || a === 'tomenu' || a === 'night' || a === 'rename') ui.hooks[a]();
+    if (a === 'music' || a === 'sfx' || a === 'lang' || a === 'save' || a === 'tomenu' || a === 'night' || a === 'buzz' || a === 'rename') ui.hooks[a]();
     else if (a === 'help') showHelp();
   }
   refreshPanel();
@@ -1446,7 +1467,12 @@ export function handleEvents() {
     else if (e.type === 'built') {
       const o = S.objs[e.id];
       if (o && NEW_RIDES.has(o.type)) ui.hooks.stat('new-ride');
-      if (o) { o.pop = performance.now() / 1000; const [x, y] = objCenter(o); burst(x, y + 8, 'dust', 14); }
+      if (o) {
+        // it drops in: the dust flies when it lands
+        if (!o.pop) o.pop = performance.now() / 1000;
+        const [x, y] = objCenter(o), r = (o.w + o.h) * 8;
+        setTimeout(() => { for (let k = 0; k < 4; k++) burst(x + (k % 2 ? r : -r) * 0.8, y + (k < 2 ? r : -r) * 0.4 + 6, 'dust', 6); }, calm() ? 0 : FALL * 1000);
+      }
     } else if (e.type === 'dispatch') {
       const o = S.objs[e.id];
       if (o && e.sum > 0 && cam.zoom >= 0.5) { const [x, y] = objCenter(o); floatText(x, y - 30, '+' + money(Math.round(e.sum))); }
@@ -1612,7 +1638,7 @@ function cancelArea() { ui.area = null; ui.ghost = null; }
 function onDown(e) {
   unlock();
   const wasTouch = ui.touch;
-  ui.touch = e.pointerType === 'touch';
+  ui.touch = hand.touch = e.pointerType === 'touch';
   if (wasTouch !== ui.touch) updateInfo();
   try { els.canvas.setPointerCapture(e.pointerId); } catch (err) { /* not every pointer can be captured */ }
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: false });
@@ -1766,13 +1792,17 @@ function onKey(e) {
   else if (k === '-') { zoomTo = Math.max(0.35, (zoomTo || cam.zoom) / 1.25); zoomAtX = view.w / 2; zoomAtY = view.h / 2; }
 }
 /** Camera movement: keys, gliding after a drag, smooth zoom, following a train, and moving to a target. */
+/** Where the entrance stands in the picture. */
+function gateAt() { const e = S.ent; return [isoX(e.x + 0.5, e.y + 0.5), isoY(e.x + 0.5, e.y + 0.5, S.h[idx(e.x, e.y)])]; }
+const glide = { x: 0, y: 0 }, ahead = { id: 0, px: 0, py: 0, x: 0, y: 0 };
 export function moveCamera(dt) {
-  const sp = (520 / cam.zoom) * dt;
-  let moved = false;
-  if (keys.has('a') || (!ui.editing && keys.has('arrowleft'))) { cam.x -= sp; moved = true; }
-  if (keys.has('d') || (!ui.editing && keys.has('arrowright'))) { cam.x += sp; moved = true; }
-  if (keys.has('w') || (!ui.editing && keys.has('arrowup'))) { cam.y -= sp; moved = true; }
-  if (keys.has('s') || (!ui.editing && keys.has('arrowdown'))) { cam.y += sp; moved = true; }
+  // with the keys the view gathers speed and glides to a stop
+  const on = (k, arrow) => keys.has(k) || (!ui.editing && keys.has(arrow)) ? 1 : 0;
+  const gx = on('d', 'arrowright') - on('a', 'arrowleft'), gy = on('s', 'arrowdown') - on('w', 'arrowup'), ease = calm() ? 1 : 1 - Math.exp(-dt * 13);
+  glide.x += (gx - glide.x) * ease; glide.y += (gy - glide.y) * ease;
+  const moved = !!(gx || gy);
+  if (!moved && Math.abs(glide.x) + Math.abs(glide.y) < 0.02) glide.x = glide.y = 0;
+  if (glide.x || glide.y) { cam.x += (560 / cam.zoom) * dt * glide.x; cam.y += (560 / cam.zoom) * dt * glide.y; }
   if (moved) { ui.camTarget = null; if (S.tut === 0) S.tut = 1; if (ui.follow && !ui.editing) stopFollow(); }
   if (zoomTo) {
     const z = cam.zoom + (zoomTo - cam.zoom) * Math.min(1, dt * 14);
@@ -1789,7 +1819,14 @@ export function moveCamera(dt) {
   if (c && ui.followPos && !pointers.size) {
     // keep the train in the middle of the part of the screen that the bars leave free
     const k = Math.min(1, dt * 4), off = ((els.top.offsetHeight + view.h - els.bottom.offsetHeight) / 2 - view.h / 2) / cam.zoom;
-    cam.x += (ui.followPos[0] - cam.x) * k; cam.y += (ui.followPos[1] - off - cam.y) * k;
+    // and look a little ahead of it, the way it is going
+    if (ahead.id === ui.follow && dt > 0 && !calm()) {
+      const q = 1 - Math.exp(-dt * 2.2), most = 70;
+      ahead.x += (Math.max(-most, Math.min(most, (ui.followPos[0] - ahead.px) / dt * 0.3)) - ahead.x) * q;
+      ahead.y += (Math.max(-most, Math.min(most, (ui.followPos[1] - ahead.py) / dt * 0.3)) - ahead.y) * q;
+    } else { ahead.id = ui.follow; ahead.x = ahead.y = 0; }
+    ahead.px = ui.followPos[0]; ahead.py = ui.followPos[1];
+    cam.x += (ui.followPos[0] + ahead.x - cam.x) * k; cam.y += (ui.followPos[1] + ahead.y - off - cam.y) * k;
   } else if (ui.camTarget) {
     const k = Math.min(1, dt * 6);
     cam.x += (ui.camTarget[0] - cam.x) * k; cam.y += (ui.camTarget[1] - cam.y) * k;
@@ -1890,6 +1927,8 @@ export function initUI(hooks) {
     if (s) { S.speed = +s.dataset.speed; sfx('click'); refreshHUD(); return; }
     if (e.target.closest('#b-open')) {
       S.open = !S.open; sfx(S.open ? 'goal' : 'click'); refreshHUD();
+      // the gates open: paper flies over the entrance
+      if (S.open && !calm()) { const [gx, gy] = gateAt(); for (const d of [-26, 26]) burst(gx + d, gy - 44, 'party', 22); }
     }
   });
   els.tutorial.addEventListener('click', (e) => {

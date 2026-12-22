@@ -12,13 +12,16 @@ export const fxHooks = { bang: null };
 const rnd = (a, b) => a + Math.random() * (b - a);
 const COLS = ['#ef476f', '#ffd23f', '#06d6a0', '#3b8ed0', '#9b5de5', '#f78c1f', '#ff70a6', '#ffffff'];
 
-/** A puff at a spot in the world (iso pixels). kind: dust, spark, splash, star. */
+const LEAVES = ['#5fb53a', '#3f8f2e', '#8fd04f', '#2f7a34'];
+/** A puff at a spot in the world (iso pixels). kind: dust, leaf, spark, splash, star. */
 export function burst(x, y, kind = 'dust', n = 10) {
   if (parts.length > 900) return;
   for (let i = 0; i < n; i++) {
     const a = rnd(0, 6.283), sp = kind === 'dust' ? rnd(10, 46) : rnd(30, 110);
     if (kind === 'dust') {
       parts.push({ x: x + rnd(-10, 10), y: y + rnd(-4, 4), vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.45 - 14, g: -10, life: 0, max: rnd(0.4, 0.8), r: rnd(3, 6), col: '#ffffff', grow: 9, a: 0.5 });
+    } else if (kind === 'leaf') {
+      parts.push({ x: x + rnd(-9, 9), y: y + rnd(-14, 10), vx: Math.cos(a) * sp * 0.45, vy: Math.sin(a) * sp * 0.3 - 26, g: 70, life: 0, max: rnd(0.5, 0.95), r: rnd(1.5, 2.8), col: LEAVES[(Math.random() * LEAVES.length) | 0], grow: 0, a: 0.95 });
     } else if (kind === 'splash') {
       parts.push({ x, y, vx: Math.cos(a) * sp * 0.5, vy: -rnd(40, 110), g: 320, life: 0, max: rnd(0.4, 0.7), r: rnd(1.4, 2.6), col: '#dff4ff', grow: 0, a: 0.9 });
     } else {

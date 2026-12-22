@@ -1,7 +1,7 @@
 // All game text, in English and German.
 const en = {
   tagline: 'Build coasters. Run your park.',
-  m_start: 'Start playing', m_start_desc: 'Green Meadows, with a guided start',
+  m_start: 'Start playing', m_start_desc: 'Green Meadows, with tips',
   m_continue: 'Continue', m_new_career: 'New career', m_sandbox: 'Sandbox', m_sandbox_cont: 'Continue sandbox',
   m_sandbox_new: 'New sandbox', m_help: 'How to play', m_career_desc: 'Start small, reach goals, unlock new rides.',
   m_sandbox_desc: 'Any map, everything unlocked, endless money.',
@@ -162,7 +162,7 @@ const en = {
   trains: 'Trains', train_hint: 'Another train costs {0} and carries more guests.', train_short: 'This track is too short for a second train.',
   train_max: 'No room for another train. Longer tracks hold more.',
   colour: 'Colour', watch: 'Follow train', watch_stop: 'Stop following', watch_wait: 'Waiting for the next train…',
-  s_night: 'Day and night', fireworks: 'Fireworks tonight! Your guests love it.',
+  s_night: 'Day and night', s_buzz: 'Vibration', fireworks: 'Fireworks tonight! Your guests love it.',
   wx_sun: 'Sunny', wx_cloud: 'Cloudy', wx_rain: 'Rain: fewer guests arrive', wx_snow: 'Snow: fewer guests arrive', wx_moon: 'Night',
   th_fire: 'The fireworks were wonderful!', th_hat: 'I love my new hat!',
   tut_mouse: 'Drag to draw a long path in one go.',
@@ -330,7 +330,7 @@ const en = {
 
 const de = {
   tagline: 'Bau Achterbahnen. Leite deinen Park.',
-  m_start: 'Losspielen', m_start_desc: 'Grüne Wiesen, mit Anleitung',
+  m_start: 'Losspielen', m_start_desc: 'Grüne Wiesen, mit Tipps',
   m_continue: 'Weiterspielen', m_new_career: 'Neue Karriere', m_sandbox: 'Freies Bauen', m_sandbox_cont: 'Freies Bauen fortsetzen',
   m_sandbox_new: 'Neues freies Bauen', m_help: 'So wird gespielt', m_career_desc: 'Fang klein an, erreiche Ziele, schalte neue Attraktionen frei.',
   m_sandbox_desc: 'Jede Karte, alles freigeschaltet, unendlich Geld.',
@@ -491,7 +491,7 @@ const de = {
   trains: 'Züge', train_hint: 'Ein weiterer Zug kostet {0} und bringt mehr Gäste auf die Bahn.', train_short: 'Die Strecke ist zu kurz für einen zweiten Zug.',
   train_max: 'Kein Platz für noch einen Zug. Längere Strecken fassen mehr.',
   colour: 'Farbe', watch: 'Zug verfolgen', watch_stop: 'Nicht mehr verfolgen', watch_wait: 'Warten auf den nächsten Zug…',
-  s_night: 'Tag und Nacht', fireworks: 'Heute Abend gibt es Feuerwerk! Deine Gäste lieben es.',
+  s_night: 'Tag und Nacht', s_buzz: 'Vibration', fireworks: 'Heute Abend gibt es Feuerwerk! Deine Gäste lieben es.',
   wx_sun: 'Sonnig', wx_cloud: 'Bewölkt', wx_rain: 'Regen: es kommen weniger Gäste', wx_snow: 'Schnee: es kommen weniger Gäste', wx_moon: 'Nacht',
   th_fire: 'Das Feuerwerk war wunderschön!', th_hat: 'Ich liebe meinen neuen Hut!',
   tut_mouse: 'Zieh, um einen langen Weg auf einmal zu bauen.',
