@@ -1,5 +1,5 @@
 // Isometric renderer: backdrop, terrain, paths, scenery, rides, coasters, guests, light and overlays.
-import { N, DX, DY, RIDES, SCN, SCENERY, COASTERS, isPlat, wetRide } from './data.js';
+import { N, DX, DY, SCN, SCENERY, COASTERS, isPlat, wetRide } from './data.js';
 import { S, idx, inB, accessTiles, walkH } from './world.js';
 import { posAt, trainDist, STATION_HEAD, CAR_LEN, endState, bankAt, corkAngle } from './coaster.js';
 import { guestPos, queueLine } from './guests.js';
@@ -14,7 +14,7 @@ import { PIC, MOVES, paintScenery, moveScenery, setTuft } from './scenery.js';
 import { drawFxWorld, drawFxGlow, drawFxScreen, fxWet, fxSnow } from './fx.js';
 import { drawPiece, drawCar, stationRoof, setTrackDetail, coasterThumb, trackPictures, loopFarHalf, lit } from './track.js';
 import { isoX, isoY, heff, shade, rectPath } from './iso.js';
-import { themeOf, QUEUE, hash, SEA, groundFrame, tilesAgain, covers, cliffDrop, setShapes } from './land.js';
+import { themeOf, QUEUE, hash, groundFrame, tilesAgain, covers, cliffDrop, setShapes } from './land.js';
 import { solidsOf } from './cast.js';
 import { calm, grow, FALL } from './feel.js';
 import { clearLights, pool, halo, drawLight, RIDE_GLOW, TRACK_GLOW, WARM, COOL, PINK, FIRE } from './light.js';
@@ -32,12 +32,6 @@ export const view = { w: 800, h: 600, dpr: 1 };
 export const look = { night: true, q: 0, auto: true, dark: null };
 // world to device pixels for the frame being drawn: x * a + e, y * a + f (e and f are whole pixels)
 export const px = { a: 1, e: 0, f: 0 };
-/** Copies a picture made at exactly scale px.a, with its top left corner at world point (wx, wy). */
-function blit(ctx, cv, wx, wy) {
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.drawImage(cv, Math.round(wx * px.a + px.e), Math.round(wy * px.a + px.f));
-  ctx.setTransform(px.a, 0, 0, px.a, px.e, px.f);
-}
 const HW = 32, HH = 16, ZH = 16;
 const FONT = 'ui-rounded, "Segoe UI", system-ui, sans-serif';
 

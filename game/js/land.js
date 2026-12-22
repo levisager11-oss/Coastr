@@ -1,7 +1,7 @@
 // The painted land: ground, paths, water, cliffs and what lies around the park, with the shadows the sun throws on it.
 // It is painted once into a picture larger than the screen and then only copied (see groundFrame at the end). Nothing
 // in here changes the game.
-import { N, DX, DY, SCN, SCENERY, COASTERS, isPlat } from './data.js';
+import { N, DX, SCN, COASTERS, isPlat } from './data.js';
 import { S, idx, inB } from './world.js';
 import { pieceSamples } from './coaster.js';
 import { isoX, isoY, heff, shade, mix, HW, HH, ZH } from './iso.js';
@@ -768,7 +768,11 @@ const drawn = { h: new Int8Array(N * N), water: new Uint8Array(N * N), path: new
 let trackSig = '';
 let looks = -1, look2 = -1; // S.pv and S.tv the picture shows
 
-function job(TH, w, h, z, dpr, cx, cy, lit) {
+/**
+ * A new picture round (cx, cy), still to be painted. What an older one of the same kind (from) already shows is copied
+ * over, so only the strips the camera is moving towards are left to paint (todo, in the picture's pixels).
+ */
+function job(TH, w, h, z, dpr, cx, cy, lit, from) {
   const cw = Math.round(w * dpr), ch = Math.round(h * dpr), A = dpr * z;
   const j = spare && spare.cv.width === cw && spare.cv.height === ch ? spare : { cv: document.createElement('canvas'), sh: document.createElement('canvas') };
   if (j === spare) spare = null;
@@ -776,28 +780,57 @@ function job(TH, w, h, z, dpr, cx, cy, lit) {
   const sw = Math.ceil(cw / 2), sh = Math.ceil(ch / 2);
   if (j.sh.width !== sw || j.sh.height !== sh) { j.sh.width = sw; j.sh.height = sh; }
   j.g = j.cv.getContext('2d'); j.m = j.sh.getContext('2d');
-  Object.assign(j, { TH, A, w, h, z, dpr, cx, cy, lit, d: -1, done: false, E: Math.round(cw / 2 - cx * A), F: Math.round(ch / 2 - cy * A), surf: [], B: brushes(j.g, TH, A, lit) });
-  j.box = [-j.E / A, -j.F / A, (cw - j.E) / A, (ch - j.F) / A]; // the part of the world it shows
+  Object.assign(j, { TH, A, w, h, z, dpr, cx, cy, lit, d: -1, done: false, E: 2 * Math.round((cw / 2 - cx * A) / 2), F: 2 * Math.round((ch / 2 - cy * A) / 2), surf: [], B: brushes(j.g, TH, A, lit) });
+  j.todo = [[0, 0, cw, ch]]; j.clip = false;
+  const ox = from ? j.E - from.E : 0, oy = from ? j.F - from.F : 0;
+  if (from && from.done && from !== j && from.A === A && from.TH === TH && from.lit === lit && from.cv.width === cw && from.cv.height === ch && Math.abs(ox) < cw * 0.8 && Math.abs(oy) < ch * 0.8) {
+    for (const [q, cv, k] of [[j.g, from.cv, 1], [j.m, from.sh, 2]]) {
+      q.setTransform(1, 0, 0, 1, 0, 0); q.globalCompositeOperation = 'copy'; q.drawImage(cv, ox / k, oy / k); q.globalCompositeOperation = 'source-over';
+    }
+    const a = ox > 0 ? ox : 0, b = ox < 0 ? (cw + ox) & ~1 : cw;
+    j.todo = [];
+    if (oy) j.todo.push(oy > 0 ? [a, 0, b, oy] : [a, (ch + oy) & ~1, b, ch]);
+    if (ox) j.todo.push(ox > 0 ? [0, 0, ox, ch] : [b, 0, cw, ch]);
+  }
+  j.tiles = 0; for (const t of j.todo) j.tiles += tilesIn(j, t);
+  j.done = !j.todo.length;
   return j;
 }
+/** About how many tiles there are to paint in a part of the picture. */
+const tilesIn = (j, [x0, y0, x1, y1]) => ((x1 - x0) / j.A / 64 + 1) * ((y1 - y0) / j.A / HH + 4);
 const DEEP = 2 * N + 3; // rows to go through: the shadows of a row come a few rows after it
 function setUp(j) {
   j.g.setTransform(j.A, 0, 0, j.A, j.E, j.F); j.m.setTransform(j.A / 2, 0, 0, j.A / 2, j.E / 2, j.F / 2);
   g = j.g; seam = 1 / j.A;
   j.m.fillStyle = j.m.strokeStyle = j.TH.shadow;
 }
-/** Paints n more rows of tiles, back to front, into the picture; box = only what touches this part of the world. */
-function rows(j, n, box = j.box) {
+/** Keeps the painting to a part of the picture (whole pixels, even ones at the inner edges: the shadows have half the size). */
+function clipTo(j, [x0, y0, x1, y1]) {
+  for (const [q, k] of [[j.g, 1], [j.m, 2]]) { q.save(); q.setTransform(1, 0, 0, 1, 0, 0); q.beginPath(); q.rect(x0 / k, y0 / k, (x1 - x0) / k, (y1 - y0) / k); q.clip(); }
+}
+const worldBox = (j, [x0, y0, x1, y1]) => [(x0 - j.E) / j.A, (y0 - j.F) / j.A, (x1 - j.E) / j.A, (y1 - j.F) / j.A];
+/** Paints on at a picture: about n more tiles. */
+function paintOn(j, n) {
+  while (j.todo.length && n > 0) {
+    if (!j.clip) { clipTo(j, j.todo[0]); j.clip = true; j.d = -1; }
+    n = rows(j, n, worldBox(j, j.todo[0]));
+    if (j.d < DEEP) break;
+    j.g.restore(); j.m.restore(); j.clip = false; j.todo.shift();
+  }
+  j.done = !j.todo.length;
+}
+/** Paints rows of tiles, back to front, until about n tiles are done; box = the part of the world to paint. Returns what is left of n. */
+function rows(j, n, box) {
   setUp(j);
   const { TH, B, m } = j, [bx0, by0, bx1, by1] = box;
   if (j.d < 0) { surf.length = 0; m.clearRect(bx0, by0, bx1 - bx0, by1 - by0); backdrop(TH, B, bx0, by0, bx1, by1); j.d = 0; }
-  const end = Math.min(DEEP, j.d + n);
   const LAG = 2;
-  for (; j.d < end; j.d++) {
+  for (; j.d < DEEP && n > 0; j.d++) {
     const d = j.d;
     if (d <= 2 * N - 2) for (let x = Math.max(0, d - N + 1); x <= Math.min(N - 1, d); x++) {
       const y = d - x, i = idx(x, y), he = heff(i), X = isoX(x, y), Y = isoY(x, y, he);
       if (X < bx0 - 40 || X > bx1 + 40 || Y > by1 + 14 || Y + cliffDrop(x, y, i, he) + 8 < by0) continue;
+      n--;
       paintTile(TH, B, x, y, i);
       if (d > 0 && hides[i]) { m.globalCompositeOperation = 'destination-out'; m.beginPath(); outlineTile(m, x, y, i, he); m.fill(); m.globalCompositeOperation = 'source-over'; }
     }
@@ -810,8 +843,7 @@ function rows(j, n, box = j.box) {
       shadeOf(m, i, x, y);
     }
   }
-  j.done = j.d >= DEEP;
-  if (j.done) {
+  if (j.d >= DEEP) {
     for (const id in S.objs) if (S.objs[id].kind === 'coaster') trackShade(m, S.objs[id]);
     // the surf round the park, in one line with a paler one further out
     if (surf.length) {
@@ -827,7 +859,7 @@ function rows(j, n, box = j.box) {
       }
     }
   }
-  return j.done;
+  return n;
 }
 /** How far a tile's cliff faces reach down below its top, in world pixels: as far as the ground in front of it is lower. */
 export function cliffDrop(x, y, i, he) {
@@ -901,16 +933,16 @@ function patch(j, box) {
   // whole device pixels, so the rest of the picture is not touched
   const px = [Math.max(0, Math.floor(r[0] * j.A + j.E)) & ~1, Math.max(0, Math.floor(r[1] * j.A + j.F)) & ~1, Math.min(j.cv.width, Math.ceil(r[2] * j.A + j.E)), Math.min(j.cv.height, Math.ceil(r[3] * j.A + j.F))];
   if (px[2] <= px[0] || px[3] <= px[1]) return;
-  for (const [q, k] of [[j.g, 1], [j.m, 2]]) { q.save(); q.setTransform(1, 0, 0, 1, 0, 0); q.beginPath(); q.rect(px[0] / k, px[1] / k, (px[2] - px[0]) / k, (px[3] - px[1]) / k); q.clip(); }
-  j.B = brushes(j.g, j.TH, j.A, j.lit); j.d = -1; j.done = false;
-  rows(j, 999, [(px[0] - j.E) / j.A, (px[1] - j.F) / j.A, (px[2] - j.E) / j.A, (px[3] - j.F) / j.A]);
+  clipTo(j, px);
+  j.B = brushes(j.g, j.TH, j.A, j.lit); j.d = -1;
+  rows(j, Infinity, worldBox(j, px));
   j.g.restore(); j.m.restore();
   stale = stale ? [Math.min(stale[0], px[0]), Math.min(stale[1], px[1]), Math.max(stale[2], px[2]), Math.max(stale[3], px[3])] : px;
 }
 /** Only the shadows again (the track changed, nothing on the ground did). */
 function reshade(j) {
   setUp(j);
-  const { m } = j, [x0, y0, x1, y1] = j.box;
+  const { m } = j, [x0, y0, x1, y1] = worldBox(j, [0, 0, j.cv.width, j.cv.height]);
   m.clearRect(x0, y0, x1 - x0, y1 - y0);
   for (let d = 0; d <= 2 * N - 2; d++) for (let x = Math.max(0, d - N + 1); x <= Math.min(N - 1, d); x++) {
     const y = d - x, i = idx(x, y);
@@ -925,7 +957,7 @@ function reshade(j) {
 let settleCv = null;
 function settle(cv) {
   if (!settleCv) { settleCv = document.createElement('canvas'); settleCv.width = settleCv.height = 1; }
-  settleCv.getContext('2d').drawImage(cv, 0, 0, 1, 1);
+  settleCv.getContext('2d').drawImage(cv, 0, 0, 1, 1, 0, 0, 1, 1);
 }
 
 /**
@@ -933,6 +965,7 @@ function settle(cv) {
  * v = {w, h, dpr}, cam = {x, y, zoom}, px = the frame's place on screen, steady = frames since the zoom last changed,
  * lit = lamps are on, sun = how strong the sun's shadows are (0 to 1).
  */
+const was = [0, 0]; // where the camera was a frame ago
 export function groundFrame(ctx, v, cam, px, steady, lit, sun) {
   const TH = themeOf(S.theme), z = cam.zoom, A = px.a;
   if (!TH.name) for (const k in THEMES) THEMES[k].name = k;
@@ -943,31 +976,38 @@ export function groundFrame(ctx, v, cam, px, steady, lit, sun) {
   const fits = (j) => Math.abs(cam.x - j.cx) * z <= spareRoom - 2 && Math.abs(cam.y - j.cy) * z <= spareRoom - 2;
   const same = (j) => j && j.A === A && j.w === W && j.h === H && j.dpr === v.dpr && j.lit === lit;
   const swap = (j) => { if (cur && cur !== j) spare = cur; cur = j; next = null; };
-  const now = () => { const j = job(TH, W, H, z, v.dpr, cam.x, cam.y, lit); rows(j, 999); swap(j); };
+  const now = (from) => { const j = job(TH, W, H, z, v.dpr, cam.x, cam.y, lit, from); paintOn(j, Infinity); swap(j); };
   if (!cur || ch === 'all' || cur.TH !== TH) { cur = cur && cur.TH === TH ? cur : null; now(); }
   else if (!same(cur)) {
     // the zoom or the time of day has changed: the old picture is stretched meanwhile
     if (steady >= 3) {
       if (!next || !same(next) || !fits(next)) next = job(TH, W, H, z, v.dpr, cam.x, cam.y, lit);
-      rows(next, 10); settle(next.cv);
+      paintOn(next, next.tiles / 11); settle(next.cv); settle(next.sh);
       if (next.done) swap(next);
     } else next = null;
   } else if (!fits(cur)) {
     // the next picture takes over if it is ready; otherwise one is drawn now, in one go
-    if (next && next.done && same(next) && fits(next)) swap(next); else now();
+    if (next && next.done && same(next) && fits(next)) swap(next); else now(cur);
   } else {
     // Moving away from the middle of the picture: start the next one, centred further along the way the camera goes,
     // and draw a few rows of it per frame so it is ready before it is needed.
     const dx = (cam.x - cur.cx) * z, dy = (cam.y - cur.cy) * z, q = spareRoom;
     if (next && !same(next)) next = null;
-    if (!next && (Math.abs(dx) > q * 0.35 || Math.abs(dy) > q * 0.35)) next = job(TH, W, H, z, v.dpr, cam.x + Math.max(-q * 0.6, Math.min(q * 0.6, dx)) / z, cam.y + Math.max(-q * 0.6, Math.min(q * 0.6, dy)) / z, lit);
+    const fresh = !next && (Math.abs(dx) > q * 0.3 || Math.abs(dy) > q * 0.3); // (copying what is there already is enough for one frame)
+    if (fresh) next = job(TH, W, H, z, v.dpr, cam.x + Math.max(-q * 0.6, Math.min(q * 0.6, dx)) / z, cam.y + Math.max(-q * 0.6, Math.min(q * 0.6, dy)) / z, lit, cur);
     if (next) {
-      if (!next.done) { rows(next, 8); settle(next.cv); }
+      if (!next.done && !fresh) {
+        // more tiles per frame the sooner the camera gets to the edge of the picture shown now
+        const vx = (cam.x - was[0]) * z * Math.sign(dx), vy = (cam.y - was[1]) * z * Math.sign(dy);
+        const frames = Math.min(vx > 0 ? (q - Math.abs(dx)) / vx : 99, vy > 0 ? (q - Math.abs(dy)) / vy : 99);
+        paintOn(next, next.tiles / Math.max(1, Math.min(5, frames - 2))); settle(next.cv); settle(next.sh);
+      }
       const dOld = Math.hypot(cam.x - cur.cx, cam.y - cur.cy), dNew = Math.hypot(cam.x - next.cx, cam.y - next.cy);
       if (next.done && dNew < dOld && fits(next)) swap(next);
       else if (next.done && dNew > dOld + (q * 0.3) / z) { spare = next; next = null; } // the camera turned back
     }
   }
+  was[0] = cam.x; was[1] = cam.y;
   // copy it
   const j = cur, k = A / j.A, cw = ctx.canvas.width, chh = ctx.canvas.height, X = px.e - j.E * k, Y = px.f - j.F * k;
   sunny(j, sun);

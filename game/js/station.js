@@ -1,10 +1,10 @@
 // Stations: every kind of tracked ride has one of its own, from the candy-striped stop of the family coaster to the
 // railway's little brick halt with its clock. A station is built tile by tile (three for a coaster, as many as you like
 // for a railway platform). base is painted before the train, roof after it, live moves and is drawn every frame.
-import { shade, mix } from './iso.js';
+import { shade } from './iso.js';
 import { rng } from './paint.js';
-import { INK, INK2, PI, TAU, K, night, pt, poly, box, line, beam, post, ball, dot, ring, star, bulb, lamps, glow, pennant, setOrigin, onFlat, onL, onR, wallShade } from './draw.js';
-import { lin, within, blocks, boards, specks, shingles, planter, barrel, crate, footingBox } from './kit.js';
+import { INK, INK2, PI, TAU, K, night, pt, poly, box, line, post, ball, dot, star, bulb, lamps, glow, pennant, setOrigin, onFlat, onL, onR } from './draw.js';
+import { lin, blocks, boards, specks, shingles, planter, barrel, crate } from './kit.js';
 
 const AO = (a) => `rgba(24,16,58,${a})`, CREAM = '#fff6e6', EDGE = 'rgba(40,24,60,0.5)';
 // wall and floor of the platform, posts, roof, how steep it is, the badge on the gable, what stands about
@@ -189,4 +189,3 @@ export function stationArt(ctype, st, along, x, y, gz, lo, hi, n) {
   return { base, roof, live, box: { x0: x - 44, x1: x + 44, y0: y - (z1 + S.rise) * 16 - 24, y1: y + 20 - Math.min(0, gz) * 16 } };
 }
 const dark = (S) => S.wall === 'dark';
-void [beam, post, ring, within, wallShade, footingBox, mix];

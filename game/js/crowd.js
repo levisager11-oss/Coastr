@@ -21,7 +21,6 @@ export function crowdFrame(px, s) {
     for (const [k, c] of old) { if (held < ROOM * 0.75) break; held -= c.cv.width * c.cv.height; strips.delete(k); }
   }
 }
-export function clearCrowd() { strips.clear(); held = 0; }
 
 function paintCell(g, w, look, k, view, ph, pose) {
   // the shadow at the feet, then the person

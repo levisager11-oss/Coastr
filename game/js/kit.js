@@ -3,7 +3,7 @@
 // The floor and wall painters work in tiles on a plane (see onFlat, onL and onR in draw.js).
 import { rng } from './paint.js';
 import { shade, mix } from './iso.js';
-import { X, Y, INK, INK2, PI, TAU, RX, RY, night, pt, box, cyl, line, ball, dot, ring, onFlat, onL, onR, still, spots, gloss, cone, flat, post } from './draw.js';
+import { X, Y, INK2, PI, TAU, RX, RY, night, pt, box, cyl, line, ball, dot, ring, onFlat, onL, onR, still, spots, gloss, cone, flat, post } from './draw.js';
 
 const AO = (a) => `rgba(24,16,58,${a})`;
 export const lin = (g, x0, y0, x1, y1, ...cols) => { const q = g.createLinearGradient(x0, y0, x1, y1); cols.forEach((c, k) => q.addColorStop(k / (cols.length - 1), c)); return q; };
@@ -167,16 +167,6 @@ export function planter(g, u, v, z, r = 0.13, k = 0, col = '#c96f4a') {
   const p = pt(u, v, z + 0.34), R = rng(k * 13 + 3), w = r * RX * 1.1, [a, b] = BLOOM[k % 5];
   for (let t = 0; t < 3; t++) { g.fillStyle = ['#2c7f3c', '#3f9e47', '#67bf55'][t]; g.beginPath(); for (let q = 0; q < 16; q++) { const an = R() * TAU, d = Math.sqrt(R()) * w * (1 - t * 0.12), x = p[0] + Math.cos(an) * d - t * 0.6, y = p[1] + Math.sin(an) * d * 0.55 - t * 1 - 0.6; g.moveTo(x + 1.7, y); g.ellipse(x, y, 1.7, 1.1, R() * 3, 0, TAU); } g.fill(); }
   for (let q = 0; q < 9; q++) { const an = R() * TAU, d = Math.sqrt(R()) * w * 0.86, x = p[0] + Math.cos(an) * d, y = p[1] + Math.sin(an) * d * 0.5 - 2.6; g.fillStyle = shade(a, -0.12); g.beginPath(); g.arc(x + 0.25, y + 0.35, 1.45, 0, TAU); g.fill(); g.fillStyle = a; g.beginPath(); g.arc(x, y, 1.3, 0, TAU); g.fill(); g.fillStyle = b; g.beginPath(); g.arc(x, y, 0.5, 0, TAU); g.fill(); }
-}
-/** A low rope fence along part of an edge, from u0, v0 to u1, v1. */
-export function ropes(g, u0, v0, u1, v1, z, n, col = '#ef476f', knob = '#ffd23f') {
-  let last = null;
-  for (let k = 0; k <= n; k++) {
-    const u = u0 + ((u1 - u0) * k) / n, v = v0 + ((v1 - v0) * k) / n, a = pt(u, v, z), b = pt(u, v, z + 0.42);
-    if (last) for (const [c, w] of [[INK2, 2], [col, 1.3]]) { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(last[0], last[1] + 1.4); g.quadraticCurveTo((last[0] + b[0]) / 2, (last[1] + b[1]) / 2 + 5, b[0], b[1] + 1.4); g.stroke(); }
-    line(g, a, b, INK2, 2.6); line(g, a, b, '#e9ecf3', 1.6); ball(g, [b[0], b[1] - 0.6], 1.5, knob);
-    last = b;
-  }
 }
 /** A little booth where tickets are sold. */
 export function booth(g, u, v, z, col, roof = '#fff4dc') {

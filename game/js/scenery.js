@@ -5,7 +5,7 @@
 import { SCENERY } from './data.js';
 import { rng, rgba } from './paint.js';
 import { shade, mix } from './iso.js';
-import { setOrigin, ox, oy, night, setTime, INK, INK2, PI, TAU, RX, RY, X, Y, pt, poly, box, wallL, wallR, flat, ell, cyl, line, dot, ring, spots, tent, pennant } from './draw.js';
+import { setOrigin, ox, oy, night, setTime, INK, INK2, PI, TAU, RX, RY, pt, box, wallL, wallR, flat, ell, cyl, line, dot, ring } from './draw.js';
 
 /** The size of a still picture, and where the middle of the tile is in it. */
 export const PIC = { w: 88, h: 108, x: 44, y: 88 };

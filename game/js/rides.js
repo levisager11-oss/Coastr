@@ -1,10 +1,8 @@
 // The 23 rides, drawn in code. What stands still on a ride is painted once and kept as a picture (layer, plot); what
 // moves is drawn live on top. All of it round the middle of the ride: u and v in tiles, heights in levels.
 import { RIDES } from './data.js';
-import { ox, oy, night, T, setTime, X, Y, INK, INK2, SHADE, K, PI, TAU, RX, RY, poly, pt, box, wallL, wallR, flat, ell, cyl, cone, line, beam, dot, ring, ball, bulge,
-  tint, tower, tent, LAMPS_ON, LAMPS_OFF, bulb, rimBulbs, glow, mastFlag, wedges, quad, post, spots, lamps, TOY, smooth, hoop, hoopWedges, star, gloss, wallShade, clothShade, sheen, rich,
-  onFlat, onL, onR, still, stillAt } from './draw.js';
-import { plot, footing, footingBox, blocks, boards, checks, rounds, specks, turf, shingles, edges, windowAt, doorAt, planter, ropes, booth, barrel, crate, motor, foot, within, lin, rad } from './kit.js';
+import { ox, oy, night, T, setTime, X, Y, INK, INK2, K, PI, TAU, RX, RY, poly, pt, box, wallL, wallR, flat, ell, cyl, cone, line, beam, dot, ring, ball, bulge, tint, tower, tent, LAMPS_ON, LAMPS_OFF, bulb, rimBulbs, glow, mastFlag, wedges, quad, post, spots, lamps, TOY, smooth, hoop, hoopWedges, star, gloss, wallShade, clothShade, sheen, rich, onFlat, onL, onR, still, stillAt } from './draw.js';
+import { plot, footing, footingBox, blocks, boards, checks, rounds, specks, turf, shingles, edges, windowAt, doorAt, planter, barrel, crate, motor, foot, within, lin, rad } from './kit.js';
 import { head, rider } from './people.js';
 import { paintScenery } from './scenery.js';
 import { shade } from './iso.js';

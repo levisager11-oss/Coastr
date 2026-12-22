@@ -1,6 +1,6 @@
 // The stalls: every kind has a little building of its own under its sign. Building and sign are painted once and kept
 // (still in draw.js); only what moves is drawn every frame.
-import { X, Y, T, setTime, night, rich, INK, INK2, PI, TAU, K, SHADE, RX, RY, pt, poly, box, ell, cyl, line, dot, ring, ball, bulge, gloss, clothShade, sheen, tint, bulb, lamps, glow, quad, spots, star, tent, wedges, onFlat, onL, onR, still, stillAt } from './draw.js';
+import { X, Y, T, setTime, night, INK2, PI, TAU, K, pt, poly, box, ell, line, dot, ring, ball, bulge, gloss, clothShade, sheen, bulb, lamps, glow, spots, onFlat, onL, onR, still, stillAt } from './draw.js';
 import { shade, lin, rad, within, blocks, boards, checks, shingles, windowAt, doorAt } from './kit.js';
 import { head } from './people.js';
 

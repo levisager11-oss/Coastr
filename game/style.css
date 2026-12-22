@@ -428,7 +428,7 @@ table.fin .pos { color: var(--good); }
 .po.sand > i svg { width: 100%; height: 100%; }
 
 /* parks by players */
-.m-card.m-shared { max-width: 680px; }
+.m-card.m-shared { max-width: 680px; min-height: calc(100% - 4px); align-content: start; justify-content: flex-start; }
 .cr-tabs { flex: none; padding: 0 2px; }
 .cr-tabs.tabs button { min-height: 38px; }
 .cr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 13px 11px; padding: 4px 3px; }
@@ -731,7 +731,7 @@ table.fin .pos { color: var(--good); }
 #hud.photo > :not(#photobar) { display: none !important; }
 .dialog .code-box { font: 600 12px ui-monospace, Menlo, Consolas, monospace; padding: 8px 10px; border-radius: 10px; border: 2.5px solid #d9b777; background: #fffdf6; color: var(--ink); width: 100%; resize: none; word-break: break-all; outline: none; -webkit-user-select: text; user-select: text; }
 .dialog .code-box:focus { border-color: var(--purple); background: #fff; }
-.dialog .shot { width: 100%; height: auto; max-height: 46vh; object-fit: contain; border-radius: 12px; background: #dfe7f1; box-shadow: 0 0 0 2px var(--ink); -webkit-touch-callout: default; -webkit-user-select: auto; user-select: auto; }
+.dialog .shot { width: 100%; height: auto; max-height: 46vh; object-fit: cover; border-radius: 12px; background: #dfe7f1; box-shadow: 0 0 0 2px var(--ink); -webkit-touch-callout: default; -webkit-user-select: auto; user-select: auto; }
 .dialog p.small { font-size: 12.5px; color: var(--soft); }
 @media (max-width: 400px) {
   #photobar .btn[data-ph="light"] span { display: none; }
