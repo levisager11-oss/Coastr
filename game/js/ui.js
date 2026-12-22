@@ -24,6 +24,7 @@ import { thumbScenery } from './scenery.js';
 import { t, money, num, lang } from './i18n.js';
 import { sfx, unlock, audio, setScene, hasSample } from './audio.js';
 import { icon } from './icons.js';
+import { toolPic, landPic } from './toolart.js';
 import { burst, floatText, confetti, fxHooks } from './fx.js';
 import { room, COLORS, MAX_PLAYERS, setCursor } from './net.js';
 
@@ -60,19 +61,20 @@ function fail(r) {
   sfx('error');
 }
 let modalResolve = null;
-export function dialog(html, buttons) {
+/** Ask something: resolves to the value of the button pressed. A button inside the text itself answers with its data-v. */
+export function dialog(html, buttons, cls = '') {
   return new Promise((resolve) => {
     if (modalResolve) modalResolve(null);
     modalResolve = resolve;
-    els.modal.innerHTML = `<div class="dialog" role="dialog">${html}<div class="btns">${buttons.map((b, i) =>
+    els.modal.innerHTML = `<div class="dialog ${cls}" role="dialog">${html}<div class="btns">${buttons.map((b, i) =>
       `<button class="btn ${b.cls || 'flat'}" data-i="${i}">${esc(b.label)}</button>`).join('')}</div></div>`;
     els.modal.hidden = false;
     els.modal.onclick = (e) => {
-      const b = e.target.closest('button[data-i]');
+      const b = e.target.closest('button[data-i], button[data-v]');
       if (!b && e.target !== els.modal) return;
       els.modal.hidden = true; modalResolve = null;
       sfx('click');
-      resolve(b ? buttons[+b.dataset.i].value : null);
+      resolve(!b ? null : b.dataset.v !== undefined ? b.dataset.v : buttons[+b.dataset.i].value);
     };
   });
 }
@@ -97,25 +99,6 @@ function thumb(w, h, draw) {
   draw(ctx, w, h);
   return c;
 }
-function isoTile(ctx, cx, cy, w, col, side) {
-  const hw = w / 2, hh = w / 4;
-  if (side) {
-    ctx.fillStyle = side[0];
-    ctx.beginPath(); ctx.moveTo(cx - hw, cy); ctx.lineTo(cx, cy + hh); ctx.lineTo(cx, cy + hh + side[2]); ctx.lineTo(cx - hw, cy + side[2]); ctx.fill();
-    ctx.fillStyle = side[1];
-    ctx.beginPath(); ctx.moveTo(cx + hw, cy); ctx.lineTo(cx, cy + hh); ctx.lineTo(cx, cy + hh + side[2]); ctx.lineTo(cx + hw, cy + side[2]); ctx.fill();
-  }
-  ctx.fillStyle = col;
-  ctx.beginPath(); ctx.moveTo(cx, cy - hh); ctx.lineTo(cx + hw, cy); ctx.lineTo(cx, cy + hh); ctx.lineTo(cx - hw, cy); ctx.closePath(); ctx.fill();
-}
-function arrowUpDown(ctx, cx, cy, up, col) {
-  ctx.fillStyle = col; ctx.strokeStyle = 'rgba(43,45,66,0.5)'; ctx.lineWidth = 1;
-  const s = up ? -1 : 1;
-  ctx.beginPath();
-  ctx.moveTo(cx, cy + 9 * s); ctx.lineTo(cx - 8, cy); ctx.lineTo(cx - 3, cy); ctx.lineTo(cx - 3, cy - 8 * s);
-  ctx.lineTo(cx + 3, cy - 8 * s); ctx.lineTo(cx + 3, cy); ctx.lineTo(cx + 8, cy); ctx.closePath(); ctx.fill(); ctx.stroke();
-}
-const DIRT = ['#c99b5f', '#a87c48'];
 /** A ready-made design ('dz:name') or one the player saved ('my:3'). */
 function designFor(id) {
   if (!id) return null;
@@ -143,20 +126,29 @@ function designThumb(ctx, d, w, h) {
   ctx.strokeStyle = '#2b2d42'; ctx.lineWidth = 5.5;
   ctx.beginPath(); ctx.moveTo(X(pts[0][0]), Y(pts[0][1])); ctx.lineTo(X(3), Y(1.5)); ctx.stroke();
 }
-function itemThumb(kind, id, w, h) {
-  return thumb(w, h, (ctx) => {
-    if (kind === 'ride') thumbRide(ctx, id, w, h);
-    else if (kind === 'stall') thumbStall(ctx, id, w, h);
-    else if (kind === 'scenery') thumbScenery(ctx, SCN[id], w, h);
-    else if (kind === 'coaster') coasterThumb(ctx, id, w, h);
-    else if (kind === 'design') designThumb(ctx, designFor(id), w, h);
-    else if (id === 'pathtile') isoTile(ctx, w / 2, h / 2, w * 0.8, '#f1dfb5', ['#d9c08e', '#c2a877', 4]);
-    else if (id === 'queuetile') { isoTile(ctx, w / 2, h / 2, w * 0.8, '#bfd8f0', ['#8fb0d2', '#7a9bbd', 4]); ctx.strokeStyle = '#3b8ed0'; ctx.lineWidth = 2; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(w * 0.3, h * 0.4); ctx.lineTo(w * 0.7, h * 0.6); ctx.stroke(); ctx.setLineDash([]); }
-    else if (id === 'raise') { isoTile(ctx, w / 2, h / 2 + 4, w * 0.7, '#8cd45f', [...DIRT, 9]); arrowUpDown(ctx, w / 2, h / 2 - 6, true, '#ffd23f'); }
-    else if (id === 'lower') { isoTile(ctx, w / 2, h / 2 + 6, w * 0.7, '#7cc653', [...DIRT, 4]); arrowUpDown(ctx, w / 2, h / 2 - 4, false, '#ffd23f'); }
-    else if (id === 'water') isoTile(ctx, w / 2, h / 2, w * 0.8, '#4fb8ee', [...DIRT, 5]);
-    else if (id === 'fill') { isoTile(ctx, w / 2, h / 2, w * 0.8, '#4fb8ee', [...DIRT, 5]); arrowUpDown(ctx, w / 2, h / 2 - 2, false, '#fff'); }
+function drawItem(ctx, kind, id, w, h) {
+  if (kind === 'ride') thumbRide(ctx, id, w, h);
+  else if (kind === 'stall') thumbStall(ctx, id, w, h);
+  else if (kind === 'scenery') thumbScenery(ctx, SCN[id], w, h);
+  else if (kind === 'coaster') coasterThumb(ctx, id, w, h);
+  else if (kind === 'design') designThumb(ctx, designFor(id), w, h);
+  else landPic(ctx, id, w, h);
+}
+const itemPics = new Map();
+/** The picture on a card: the thing drawn large, cut to its edges and fitted into the card. Kept once made. */
+function itemPic(kind, id) {
+  let c = itemPics.get(kind + id);
+  if (c) return c;
+  const W = 84, H = 58, big = thumb(128, 100, (g, w, h) => { g.translate(w * 0.15, h * 0.17); g.scale(0.7, 0.7); drawItem(g, kind, id, w, h); }), w = big.width, h = big.height, a = big.getContext('2d').getImageData(0, 0, w, h).data;
+  let x0 = w, x1 = 0, y0 = h, y1 = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (a[(y * w + x) * 4 + 3] > 70) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  const k = w / 128, s = Math.min((W - 6) * k / Math.max(1, x1 - x0 + 1), (H - 6) * k / Math.max(1, y1 - y0 + 1), 1.5);
+  c = thumb(W, H, (g) => {
+    g.imageSmoothingQuality = 'high'; g.translate(W / 2, H / 2); g.scale(s / k, s / k);
+    g.drawImage(big, -(x0 + x1 + 1) / 2, -(y0 + y1 + 1) / 2);
   });
+  itemPics.set(kind + id, c);
+  return c;
 }
 
 // ---------- tools and tray ----------
@@ -169,12 +161,9 @@ function buildTools() {
   for (const [id, key] of TOOLS) {
     const b = document.createElement('button');
     b.dataset.tool = id; b.title = t(key);
-    if (id === 'inspect') b.innerHTML = icon('hand');
-    else if (id === 'demolish') b.innerHTML = icon('bulldozer');
-    else {
-      const map = { path: ['x', 'pathtile'], ride: ['ride', 'carousel'], coaster: ['coaster', 'steel'], stall: ['stall', 'burger'], scenery: ['scenery', 'oak'], terrain: ['x', 'raise'] };
-      b.appendChild(itemThumb(map[id][0], map[id][1], 34, 30));
-    }
+    // (the magnifying glass, the path, the hill and the bulldozer are drawn in toolart.js, the others are the things themselves)
+    const own = { ride: (g, w, h) => thumbRide(g, 'carousel', w, h), stall: (g, w, h) => thumbStall(g, 'burger', w, h), scenery: (g, w, h) => thumbScenery(g, SCN.oak, w, h) }[id];
+    b.appendChild(toolPic(id, own));
     const s = document.createElement('span'); s.textContent = t(key); b.appendChild(s);
     els.tools.appendChild(b);
   }
@@ -226,7 +215,7 @@ function buildTray(force) {
       const b = document.createElement('button');
       b.className = 'card' + (locked ? ' locked' : '') + (it.kind === 'design' ? ' design' : '');
       b.dataset.item = it.id; b.dataset.cost = it.cost;
-      b.appendChild(itemThumb(it.kind, it.id, 64, 50));
+      b.appendChild(it.kind === 'design' ? thumb(84, 60, (g, w, h) => drawItem(g, 'design', it.id, w, h)) : itemPic(it.kind, it.id));
       const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = it.name || t('n_' + it.id);
       const pr = document.createElement('div'); pr.className = 'pr';
       if (locked) pr.innerHTML = icon('lock') + esc(t('locked')); else pr.textContent = money(it.cost);
@@ -708,24 +697,24 @@ function drawGraph(c, cv) {
   zMax = Math.max(zMax, high);
   const top = 13, bot = 3, X = (d) => 2 + (d / L) * (W - 4), Y = (z) => top + (1 - (z - zMin) / (zMax - zMin)) * (H - top - bot);
   // the ground under the track
-  g.fillStyle = '#e3e8f0';
+  g.fillStyle = 'rgba(125,255,207,0.2)';
   g.beginPath(); g.moveTo(X(0), H);
   for (let k = 0; k <= last; k++) g.lineTo(X(D[k]), Y(ground[k]));
   g.lineTo(X(L), H); g.closePath(); g.fill();
   // the station's level
-  g.strokeStyle = 'rgba(43,45,66,0.18)'; g.lineWidth = 1; g.setLineDash([3, 3]);
+  g.strokeStyle = 'rgba(190,255,232,0.3)'; g.lineWidth = 1; g.setLineDash([3, 3]);
   g.beginPath(); g.moveTo(0, Y(0) + 0.5); g.lineTo(W, Y(0) + 0.5); g.stroke(); g.setLineDash([]);
   // the track, coloured by speed
   const maxV = Math.max(15, sim.maxV || 0);
-  const col = (v) => (v < 0.5 ? mixHex('#3b8ed0', '#ffd23f', v * 2) : mixHex('#ffd23f', '#ef476f', (v - 0.5) * 2));
+  const col = (v) => (v < 0.5 ? mixHex('#4aa8ff', '#ffd23f', v * 2) : mixHex('#ffd23f', '#ef476f', (v - 0.5) * 2));
   g.lineWidth = 2.6; g.lineCap = 'round';
   for (let k = 0; k < last; k++) {
     const a = k % n, b = (k + 1) % n, p = c.pieces[sim.PI[a]];
-    g.strokeStyle = k >= used ? '#b7bfcc' : col(Math.min(1, (sim.v[k] || 0) / maxV));
+    g.strokeStyle = k >= used ? '#6f66a0' : col(Math.min(1, (sim.v[k] || 0) / maxV));
     g.beginPath(); g.moveTo(X(D[k]), Y(sim.Z[a] - base)); g.lineTo(X(D[k + 1]), Y(sim.Z[b] - base)); g.stroke();
     if (p && p.chain) {
       // a lift: little chain links along it
-      g.strokeStyle = 'rgba(43,45,66,0.55)'; g.lineWidth = 1;
+      g.strokeStyle = 'rgba(255,255,255,0.6)'; g.lineWidth = 1;
       g.beginPath(); g.moveTo(X(D[k]), Y(sim.Z[a] - base) + 3); g.lineTo(X(D[k + 1]), Y(sim.Z[b] - base) + 3); g.stroke();
       g.lineWidth = 2.6;
     }
@@ -748,7 +737,7 @@ function drawGraph(c, cv) {
     g.fillText('!', X(D[k]), Y(sim.Z[k % n] - base) + 0.5);
   }
   // the highest point and the top speed
-  g.font = '700 10px ui-rounded, system-ui, sans-serif'; g.textBaseline = 'top'; g.fillStyle = '#6b7088';
+  g.font = '700 10px ui-rounded, system-ui, sans-serif'; g.textBaseline = 'top'; g.fillStyle = '#9ff5d6';
   g.textAlign = 'left'; g.fillText('↕ ' + t('meters', num(Math.round(high * 2))), 3, 1);
   if (sim.maxV > 0) { g.textAlign = 'right'; g.fillText(t('kmh', num(sim.maxV * 3.6)), W - 3, 1); }
 }

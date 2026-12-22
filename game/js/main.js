@@ -1,5 +1,5 @@
 // Start-up, main menu, the game loop, saving, and the Toki hooks.
-import { S, newGame, serialize, deserialize, events, parkValue, idx, previewMap, saveMap, net } from './world.js';
+import { S, newGame, serialize, deserialize, events, parkValue, idx, saveMap, net } from './world.js';
 import { tick, initAfterLoad } from './sim.js';
 import { render, cam, view, look, isoX, isoY, toScreen, mapThumb } from './render.js';
 import {
@@ -13,6 +13,7 @@ import { updateFx, clearFx, fxBusy } from './fx.js';
 import { t, setLang, detectLang, lang, money, num } from './i18n.js';
 import { audio, setMusic, setSfx, sfx, suspend, unlock, setScene } from './audio.js';
 import { icon } from './icons.js';
+import { logo } from './logo.js';
 import { buildDemo, runDemo } from './demo.js';
 
 const canvas = document.getElementById('c');
@@ -33,7 +34,7 @@ let playing = false;
 let embedded = false;
 try { embedded = window.parent !== window; } catch (e) { embedded = true; }
 if (embedded) document.documentElement.classList.add('embedded');
-const demoUi = { ghost: null, sel: null, editing: 0, follow: 0 };
+const demoUi = { ghost: null, sel: null, editing: 0, follow: 0, photo: true }; // (as in photo mode: no badges)
 
 // ---------- storage ----------
 function store(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch (e) { return false; } }
@@ -232,68 +233,40 @@ if (window.visualViewport) window.visualViewport.addEventListener('resize', resi
 
 // ---------- menu ----------
 let menuSmall = false;
-const thumbs = new Map();
-function thumbFor(sc) {
-  let c = thumbs.get(sc);
-  if (!c) {
-    c = document.createElement('canvas');
-    c.width = 168; c.height = 104;
-    const g = c.getContext('2d');
-    g.scale(2, 2);
-    mapThumb(g, previewMap(sc), 84, 52);
-    thumbs.set(sc, c);
-  }
-  return c;
-}
-// The small maps take a moment to make: the menu shows without them and the frame loop adds them (fillThumbs).
-let thumbsWant = false;
-function fillThumbs(end) {
-  for (const el of menuEl.querySelectorAll('[data-th]')) {
-    if (el.firstChild) continue;
-    if (performance.now() >= end) return false;
-    el.appendChild(thumbFor(el.dataset.th));
-  }
-  return true;
-}
 let menuView = 'main';
+// free building: a coaster as a white drawing on blue paper
+const BLUEPRINT = '<svg viewBox="0 0 120 90" fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round"><g stroke-width="1.2" opacity=".6"><path d="M14 70V60M26 70V44M38 70V29M50 70V41M62 70V62M76 70V62M94 70V60M106 70V60"/><path d="M8 70H112M8 78H112M8 75v6M112 75v6"/></g><path d="M8 60C24 60 27 24 40 24S54 62 68 62C92 62 98 24 82 24S72 62 96 60H112" stroke-width="3"/><path d="M29.5 32.5C33 24 36 19.5 40 19.5S46 23 49.5 30" stroke="#ffcf4a" stroke-width="6" stroke-linecap="butt" stroke-dasharray="6.5 1.6"/></svg>';
+const calm = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+/** A map as a poster: its picture (tools/pictures.mjs paints them with the game itself), its name and the stars won there. */
+function poster(sc, attr, locked = 0, stars = true) {
+  return `<button class="po${locked ? ' locked' : ''}" ${attr}><i><img src="posters/${sc}.webp" alt="" width="480" height="360" draggable="false">${locked ? `<em aria-label="${t('sc_need', locked)}">${icon('lock')}${locked}${icon('star')}</em>` : ''}</i>
+    <b>${t('sc_' + sc)}</b>${stars ? `<span>${t('scd_' + sc)}</span><em class="stars">${starsHTML(starsOf(sc))}</em>` : ''}</button>`;
+}
 function buildMenu() {
   menuSmall = view.h < 420;
   parkCache = null; // Toki may have brought back saves from the player's account since the last look
   if (menuView === 'parks') { buildParks(); return; }
   if (menuView === 'shared') { buildShared(); return; }
-  const sw = (on) => (on ? t('on') : t('off'));
-  const total = totalStars(), lp = lastPark(), all = parks();
-  let cards = '';
-  for (const sc of SCENARIO_ORDER) {
-    const SC = SCENARIOS[sc], locked = total < SC.need, has = parksOf('career', sc).length > 0;
-    cards += `<button class="m-sc${locked ? ' locked' : ''}" data-m="sc:${sc}"><i data-th="${sc}"></i><div><b>${t('sc_' + sc)}</b>
-      <span>${locked ? icon('lock') + t('sc_need', SC.need) : t(has ? 'sc_saved' : 'scd_' + sc)}</span></div><em class="stars">${starsHTML(starsOf(sc))}</em></button>`;
-  }
-  const hasSandbox = parksOf('sandbox').length > 0;
-  const plan = dailyPlan(dayNumber()), best = dailyBest();
-  // (a new player sees the scenarios first: Green Meadows has the guided start)
-  const daily = `<button class="m-sc m-daily" data-m="daily"><i>${icon('calendar')}</i><div><b>${t('m_daily')}</b>
+  const total = totalStars(), lp = lastPark(), all = parks(), sand = !!lp && lp.d.mode === 'sandbox';
+  const posters = SCENARIO_ORDER.map((sc) => poster(sc, `data-m="sc:${sc}"`, total < SCENARIOS[sc].need ? SCENARIOS[sc].need : 0)).join('')
+    + `<button class="po sand" data-m="sandbox"><i>${BLUEPRINT}</i><b>${t('m_sandbox')}</b><span>${t('m_sandbox_desc')}</span></button>`;
+  // the big ticket: back into the park played last, or, for a new player, into the first one with its guided start
+  const go = lp
+    ? `<button class="tk" data-m="continue"><i><img src="posters/${scOf(lp.d)}.webp" alt="" draggable="false"></i><div><b>${t('m_continue')}</b><span>${esc(nameOf(lp.d))}${sand ? ' · ' + t('m_sandbox') : ''}</span>${sand ? '' : `<em class="stars">${starsHTML(starsOf(scOf(lp.d)))}</em>`}</div></button>`
+    : `<button class="tk" data-m="sc:meadows"><i><img src="posters/meadows.webp" alt="" draggable="false"></i><div><b>${t('m_start')}</b><span>${t('m_start_desc')}</span></div></button>`;
+  const n = dayNumber(), plan = dailyPlan(n), best = dailyBest(), day = new Date(n * 86400000);
+  const daily = `<button class="tk day" data-m="daily"><i><u>${t('months')[day.getUTCMonth()].slice(0, 3)}</u><s>${day.getUTCDate()}</s></i><div><b>${t('m_daily')}</b>
     <span>${esc(t('sc_' + plan.sc))} · ${esc(best ? t('m_daily_best', money(best)) : t('m_daily_desc'))}</span></div></button>`;
-  cards += `<button class="m-sc sand" data-m="sandbox"><i>${icon('wand')}</i><div><b>${t('m_sandbox')}</b><span>${t(hasSandbox ? 'sc_saved' : 'm_sandbox_desc')}</span></div></button>`;
-  menuEl.innerHTML = `<div class="m-card"><div class="m-head">
-    <div class="logo">Coast<i>r</i></div>
-    <div class="tag">${t('tagline')}</div>
+  const round = (m, ic, label, off) => `<button class="btn icon${off ? ' off' : ''}" data-m="${m}" aria-label="${esc(label)}" title="${esc(label)}">${icon(ic)}</button>`;
+  menuEl.innerHTML = `<div class="m-card m-main"><div class="m-head">${logo(calm())}<div class="tag">${t('tagline')}</div></div>
     ${embedded && view.h < 420 && view.w < 560 ? `<div class="tip">${t('tip_fullscreen')}</div>` : ''}
-  </div><div class="m-list">
-    ${lp ? `<div class="m-top"><button class="m-btn main" data-m="continue"><b>${t('m_continue')}</b><span>${esc(nameOf(lp.d))}${lp.d.mode === 'sandbox' ? ' · ' + t('m_sandbox') : ''}</span></button>
-      <button class="m-btn parks" data-m="parks"><b>${icon('folder')}${t('m_parks')}</b><span>${t('m_parks_n', all.length, MAX_PARKS)}</span></button></div>` : ''}
-    ${all.length ? daily : ''}
-    <div class="m-scs">${cards}</div>
-    ${all.length ? '' : daily}
-    <div class="m-row"><button class="btn blue" data-m="join">${icon('people')}${t('mp_join')}</button>${canBrowse() ? `<button class="btn green" data-m="shared">${icon('world')}${t('m_shared')}</button>` : ''}</div>
-    <div class="m-row m-four">
-      <button class="btn" data-m="help">${icon('help')}${t('m_help')}</button>
-      <button class="btn" data-m="lang">${icon('globe')}${t('lang_name')}</button>
-      <button class="btn" data-m="music">${icon('music')}${sw(audio.music)}</button>
-      <button class="btn" data-m="sfx">${icon('sound')}${sw(audio.sfx)}</button>
-    </div>
-  </div></div>`;
-  for (const el of menuEl.querySelectorAll('[data-th]')) { const c = thumbs.get(el.dataset.th); if (c) el.appendChild(c); else thumbsWant = true; }
+    <div class="m-side"><div class="m-tks"><div class="tk-w">${go}</div><div class="tk-w">${daily}</div></div></div>
+    <div class="m-posters">${posters}</div>
+    <div class="m-row m-foot">${all.length ? `<button class="btn yellow" data-m="parks">${icon('folder')}${t('m_parks')}<small>${all.length}/${MAX_PARKS}</small></button>` : ''}
+      <button class="btn blue" data-m="join">${icon('people')}<span class="lg">${t('mp_join')}</span><span class="sh">${t('mp_join_short')}</span></button>${canBrowse() ? `<button class="btn green" data-m="shared">${icon('world')}${t('m_shared')}</button>` : ''}
+      <button class="btn" data-m="lang" aria-label="${t('lang_name')}">${icon('globe')}<span class="lg">${t('lang_name')}</span><span class="sh">${lang.toUpperCase()}</span></button>
+      ${round('help', 'help', t('m_help'))}${round('music', 'music', t('s_music') + ': ' + t(audio.music ? 'on' : 'off'), !audio.music)}${round('sfx', 'sound', t('s_sfx') + ': ' + t(audio.sfx ? 'on' : 'off'), !audio.sfx)}
+    </div></div>`;
 }
 /** The list of saved parks: play, rename, copy or delete each one. */
 function buildParks() {
@@ -424,8 +397,7 @@ function snapPicture() {
 
 /** Ask which map a new sandbox park should use. */
 function pickMap() {
-  return dialog(`<h2>${t('m_sandbox')}</h2><p>${t('sandbox_map')}</p>`,
-    [...SCENARIO_ORDER.map((sc) => ({ label: t('sc_' + sc), cls: 'flat', value: sc })), { label: t('b_cancel'), value: null }]);
+  return dialog(`<h2>${t('m_sandbox')}</h2><p>${t('sandbox_map')}</p><div class="m-posters">${SCENARIO_ORDER.map((sc) => poster(sc, `data-v="${sc}"`, 0, false)).join('')}</div>`, [{ label: t('b_cancel'), value: null }], 'maps');
 }
 menuEl.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-m]');
@@ -535,8 +507,6 @@ let demoState = 0;
 function showDemo() { demoState = 0; canvas.classList.add('wait'); }
 function growDemo() {
   const end = performance.now() + 24;
-  if (!fillThumbs(end)) return;
-  thumbsWant = false;
   if (demoState === 0) { buildDemo(false); demoView(); demoState = 1; if (performance.now() >= end) return; }
   if (!runDemo(end - performance.now())) return;
   events.length = 0;
@@ -915,7 +885,6 @@ function frame(now) {
     // (the menu waits longer between frames on purpose: that is not counted as slow)
     tuneQuality((now - last - gap) / 1000 + 1 / 60);
     last = now;
-    if (thumbsWant) thumbsWant = !fillThumbs(performance.now() + 12);
     tick(dt);
     events.length = 0;
     driftT += dt;
